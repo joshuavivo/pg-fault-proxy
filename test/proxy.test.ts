@@ -801,6 +801,9 @@ test('a TCP reset from the client discards what the proxy was holding for the se
   const client = await connect(proxy.port);
   client.socket.write(Buffer.concat([startup(), query('select 1')]));
   await proxy.waitFor((s) => s.toServer.messages.Query?.seen === 1);
+  // Wait until the target has the connection and the startup packet. Otherwise the reset can win the race
+  // against the proxy's own connect, and there is no target socket to look at.
+  await until(() => upstream.peers.length === 1 && peerAt(upstream, 0).received().length === startup().length, 'startup at target');
   client.socket.resetAndDestroy();
   await proxy.waitFor((s) => s.connections.open === 0);
   fault.release();
@@ -835,6 +838,7 @@ test('a normal close from the client delivers what the proxy was holding for the
   const client = await connect(proxy.port);
   client.socket.write(Buffer.concat([startup(), query('select 1')]));
   await proxy.waitFor((s) => s.toServer.messages.Query?.seen === 1);
+  await until(() => upstream.peers.length === 1 && peerAt(upstream, 0).received().length === startup().length, 'startup at target');
   client.socket.destroy();
   await sleep(50);
   assert.equal(peerAt(upstream, 0).ended, false, 'the close waits behind the held message');
