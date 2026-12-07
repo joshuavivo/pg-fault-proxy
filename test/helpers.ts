@@ -57,6 +57,8 @@ export interface Peer {
   received(): Buffer;
   ended: boolean;
   closed: boolean;
+  /** The last socket error, if any. */
+  error: NodeJS.ErrnoException | null;
 }
 
 export async function startUpstream(onPeer?: (peer: Peer) => void): Promise<Upstream> {
@@ -64,13 +66,15 @@ export async function startUpstream(onPeer?: (peer: Peer) => void): Promise<Upst
   const sockets = new Set<net.Socket>();
   const server = net.createServer((socket) => {
     const chunks: Buffer[] = [];
-    const peer: Peer = { socket, received: () => Buffer.concat(chunks), ended: false, closed: false };
+    const peer: Peer = { socket, received: () => Buffer.concat(chunks), ended: false, closed: false, error: null };
     sockets.add(socket);
     socket.on('data', (chunk: Buffer) => chunks.push(chunk));
     socket.on('end', () => {
       peer.ended = true;
     });
-    socket.on('error', () => {});
+    socket.on('error', (error: NodeJS.ErrnoException) => {
+      peer.error = error;
+    });
     socket.on('close', () => {
       peer.closed = true;
       sockets.delete(socket);

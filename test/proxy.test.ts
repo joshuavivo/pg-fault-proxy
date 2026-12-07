@@ -233,14 +233,30 @@ test('blackhole(): the client connects, nothing reaches the target, nothing come
   await until(() => client.received().length === 6, 'answer at client');
 });
 
-test('blackhole(): a held client that gives up is released', async (t) => {
+test('blackhole(): a held client that closes or half-closes is dropped, and off() does not connect it through', async (t) => {
   const { upstream, proxy } = await rig(t);
-  proxy.blackhole();
-  const client = await connect(proxy.port);
+  const fault = proxy.blackhole();
+
+  const closer = await connect(proxy.port);
+  closer.socket.write(startup());
   await proxy.waitFor((s) => s.connections.open === 1);
-  client.socket.destroy();
+  closer.socket.destroy();
   await proxy.waitFor((s) => s.connections.open === 0);
-  assert.equal(upstream.peers.length, 0);
+
+  const halfCloser = net.connect({ host: '127.0.0.1', port: proxy.port, allowHalfOpen: true });
+  t.after(() => halfCloser.destroy());
+  const gone = new Promise<void>((resolve) => halfCloser.once('close', () => resolve()));
+  await once(halfCloser, 'connect');
+  halfCloser.resume();
+  halfCloser.end(startup());
+  await gone;
+  await proxy.waitFor((s) => s.connections.open === 0);
+
+  await fault.off();
+  await sleep(100);
+  assert.equal(upstream.peers.length, 0, 'the bytes those clients sent never reach the target');
+  assert.equal(proxy.stats().toServer.bytesForwarded, 0);
+  assert.equal(proxy.stats().connections.blackholed, 2);
 });
 
 test('drop(): destroys every open connection on both sides and returns the count', async (t) => {
@@ -791,6 +807,26 @@ test('a TCP reset from the client discards what the proxy was holding for the se
   await until(() => peerAt(upstream, 0).closed, 'target socket closed');
   assert.deepEqual(peerAt(upstream, 0).received(), startup());
   assert.deepEqual(proxy.stats().toServer.messages.Query, { seen: 1, forwarded: 0, dropped: 0 });
+  // The server is not told about the reset. It sees a normal end of stream.
+  assert.equal(peerAt(upstream, 0).ended, true);
+  assert.equal(peerAt(upstream, 0).error, null);
+});
+
+test('a TCP reset from the server discards what the proxy was holding for the client, who sees a normal close', async (t) => {
+  const { upstream, proxy } = await rig(t, (peer) => {
+    peer.socket.once('data', () => {
+      peer.socket.write(typed('E', 'FATAL the server is going away'), () => peer.socket.resetAndDestroy());
+    });
+  });
+  proxy.delay({ ms: 300, direction: 'toClient' });
+  const client = await connect(proxy.port);
+  client.socket.write(startup());
+  await until(() => client.closed, 'client closed');
+  await until(() => peerAt(upstream, 0).closed, 'target socket closed');
+  assert.equal(client.received().length, 0, 'the held answer is discarded');
+  assert.equal(client.ended, true, 'the client sees an end of stream');
+  assert.equal(client.error, null, 'and no reset');
+  assert.equal(proxy.stats().toClient.messages.ErrorResponse?.forwarded ?? 0, 0);
 });
 
 test('a normal close from the client delivers what the proxy was holding for the server, then the close', async (t) => {
