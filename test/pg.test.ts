@@ -98,6 +98,7 @@ test('pg: a CancelRequest held back in the proxy leaves after the query has fini
   });
   client.query(query);
   await proxy.waitFor((s) => queriesForwarded(s) === 1);
+  const openBefore = proxy.stats().connections.open;
   const canceller = new pg.Client(config);
   canceller.on('error', () => {});
   canceller.cancel(client, query);
@@ -112,6 +113,8 @@ test('pg: a CancelRequest held back in the proxy leaves after the query has fini
 
   const later = await proxy.waitFor((s) => s.toServer.messages.CancelRequest?.forwarded === 1);
   assert.equal(later.connections.accepted, 2);
+  // The server closes the cancel connection after it has signalled the backend. Wait for that, so the signal cannot land on the next query.
+  await proxy.waitFor((s) => s.connections.open === openBefore);
   assert.equal((await client.query('select 4 as ok')).rows[0]?.ok, 4);
 });
 
