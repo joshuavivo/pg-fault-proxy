@@ -815,7 +815,41 @@ test('a TCP reset from the client discards what the proxy was holding for the se
   assert.equal(peerAt(upstream, 0).error, null);
 });
 
-test('a TCP reset from the server discards what the proxy was holding for the client, who sees a normal close', async (t) => {
+test('a TCP reset from the server, after the proxy has read the data, discards what it was holding for the client, who sees a normal close', async (t) => {
+  const answer = typed('E', 'FATAL the server is going away');
+  const { upstream, proxy } = await rig(t, (peer) => {
+    peer.socket.once('data', () => peer.socket.write(answer));
+  });
+  proxy.delay({ ms: 300, direction: 'toClient' });
+  const client = await connect(proxy.port);
+  client.socket.write(startup());
+  // The proxy has counted the answer as received, and the delay still holds it. Only now does the server reset.
+  await proxy.waitFor((s) => s.toClient.bytesReceived >= answer.length);
+  peerAt(upstream, 0).socket.resetAndDestroy();
+  await until(() => client.closed, 'client closed');
+  await until(() => peerAt(upstream, 0).closed, 'target socket closed');
+  assert.equal(client.received().length, 0, 'the held answer is discarded');
+  assert.equal(client.ended, true, 'the client sees an end of stream');
+  assert.equal(client.error, null, 'and no reset');
+  assert.equal(proxy.stats().toClient.messages.ErrorResponse?.forwarded ?? 0, 0);
+});
+
+// Linux with libuv before 1.52.0 reports a reset that arrives together with unread data as a normal end of
+// stream (libuv #4997, commit 2e2114ed89, "unix: fix partial read handling after POLLHUP"), so the proxy,
+// correctly, delivers the held bytes. The assertions below are what Node reports on every other setup.
+const resetWithDataSkip =
+  process.platform === 'linux' && compareVersions(process.versions.uv, '1.52.0') < 0
+    ? `libuv ${process.versions.uv} on Linux reports a reset that arrives with unread data as a normal end (fixed in libuv 1.52.0, libuv #4997)`
+    : false;
+
+function compareVersions(a: string, b: string): number {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+}
+
+test('a TCP reset from the server arriving together with data discards what the proxy was holding for the client, who sees a normal close', { skip: resetWithDataSkip }, async (t) => {
   const { upstream, proxy } = await rig(t, (peer) => {
     peer.socket.once('data', () => {
       peer.socket.write(typed('E', 'FATAL the server is going away'), () => peer.socket.resetAndDestroy());
