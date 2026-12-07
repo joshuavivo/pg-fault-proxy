@@ -1,0 +1,75 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24', '26']
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55483:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '55483'
+      PGUSER: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: node --version
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run example
+
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PGPORT: '55483'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - name: Start PostgreSQL with ssl = on
+        run: |
+          ls -d /usr/lib/postgresql/*/bin 2>/dev/null || (sudo apt-get update -q && sudo apt-get install -y -q postgresql)
+          PGBIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -1)
+          echo "using $PGBIN"; "$PGBIN/postgres" --version
+          export PATH=$PGBIN:$PATH
+          initdb -D .pgdata -U postgres -A trust
+          openssl req -new -x509 -days 30 -nodes -subj "/CN=localhost" -keyout .pgdata/server.key -out .pgdata/server.crt
+          chmod 600 .pgdata/server.key
+          pg_ctl -D .pgdata -o "-p 55483 -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c ssl=on" -l .pgdata.log -w start
+      - run: npm ci
+      - run: npm test
+      - name: Server log on failure
+        if: failure()
+        run: cat .pgdata.log
