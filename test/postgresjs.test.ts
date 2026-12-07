@@ -125,7 +125,7 @@ test('postgres.js: a CancelRequest held back in the proxy leaves after the query
 
   const later = await proxy.waitFor((s) => s.toServer.messages.CancelRequest?.forwarded === 1);
   assert.equal(later.connections.accepted, 2);
-  // The server closes the cancel connection after it has signalled the backend. Wait for that, so the signal cannot land on the next query.
+  // The server closes the cancel connection after it has signalled the backend. Wait for that, so the signal reaches the backend while it is idle, where it is ignored.
   await proxy.waitFor((s) => s.connections.open === openBefore);
   await settled;
   assert.equal((await sql`select 4 as ok`)[0]?.ok, 4);
