@@ -1,0 +1,253 @@
+# pg-fault-proxy
+
+Put a PostgreSQL connection into an exact bad state from inside a Node test. It is an in-process TCP proxy between any PostgreSQL client and a real server that can refuse, blackhole, cut, delay or stall, at a chosen protocol message, and tells you what crossed the wire.
+
+It has no runtime dependencies and starts no extra process.
+
+## Install
+
+It is not on npm yet. Install it from GitHub:
+
+```sh
+npm install --save-dev github:joshuavivo/pg-fault-proxy
+```
+
+The install compiles the package, so it takes a little longer than a registry install.
+
+Requirements:
+
+- Node.js 22.18 or later. The package is ESM only.
+- TypeScript 5.0 or later, if you use the types.
+- A PostgreSQL server to point it at. The proxy does not start one. Use a disposable server.
+
+## Example
+
+A complete `node:test` file. It is [examples/drop-mid-query.test.ts](examples/drop-mid-query.test.ts).
+
+```ts
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { createProxy } from 'pg-fault-proxy';
+
+test('the pool recovers after its connection is cut in the middle of a query', async (t) => {
+  const proxy = await createProxy({ target: { host: '127.0.0.1', port: Number(process.env.PGPORT) } });
+  t.after(() => proxy.close());
+  const pool = new pg.Pool({ host: '127.0.0.1', port: proxy.port, user: 'postgres', database: 'postgres' });
+  t.after(() => pool.end());
+  pool.on('error', () => {});
+
+  const slow = pool.query('select pg_sleep(2)');
+  await proxy.waitFor((stats) => stats.toServer.messages.Query?.forwarded === 1);
+  assert.equal(proxy.drop(), 1);
+  await assert.rejects(slow);
+  assert.equal((await pool.query('select 1 as ok')).rows[0]?.ok, 1);
+});
+```
+
+To run it from a clone of this repository, start a disposable server as shown under [Running the tests](#running-the-tests), then:
+
+```sh
+PGPORT=55483 npm run example
+```
+
+Two things in it matter in every test:
+
+- **Register `t.after(() => proxy.close())` right after `createProxy`.** The proxy holds a listening socket. If a test fails before it closes the proxy, the test file never exits. Do not add `.catch()` to it: `close()` rejects when the proxy recorded an error, and that is how you find out. See [Errors](#errors).
+- **Wait on a counter, not on a sleep.** `waitFor` resolves when the proxy has done the thing you are waiting for.
+
+A query without parameters sent by `pg` travels as one `Query` message. A query with parameters, and every query sent by postgres.js, travels as `Parse`, `Bind`, `Execute` and never as `Query`. Wait on the message your client actually sends, for example `stats.toServer.messages.Execute?.forwarded === 1`.
+
+## API
+
+```
+const proxy = await createProxy({ target: { host, port } })
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `target.port` | required | Port of the real server. Point it only at a disposable server. |
+| `target.host` | `127.0.0.1` | Host of the real server. |
+| `listen.host` | `127.0.0.1` | Address the proxy listens on. |
+| `listen.port` | `0` | Port the proxy listens on. `0` lets the OS pick one. Read it from `proxy.port`. |
+| `allowNonLoopback` | `false` | Must be `true` to listen on an address that is not loopback. Without it `createProxy` rejects. |
+
+`listen.host` accepts `127.x.x.x`, `::1` and the name `localhost` without `allowNonLoopback`. The name `localhost` may resolve to `::1` only. Clients that connect to `127.0.0.1` will then not reach the proxy, so prefer the address.
+
+Two directions are used everywhere: `toServer` (bytes from the client) and `toClient` (bytes from the server). Where a direction is optional the default is `both`.
+
+### Faults
+
+Every fault method returns a handle with `active` and `off()`. `off()` returns a promise. `proxy.allow()` turns every fault off.
+
+| Call | What it does |
+| --- | --- |
+| `proxy.refuse()` | Closes the listening port. New connections get `ECONNREFUSED`. Open connections are left alone. `off()` listens on the same port again. |
+| `proxy.blackhole()` | Accepts new connections and forwards nothing, so the client runs into its connect timeout. `off()` connects the held clients through to the server with the bytes they already sent. Call `drop()` first if you want them gone instead. |
+| `proxy.drop()` | Destroys every open connection now, on both sides. Returns how many. Not a handle: there is nothing to turn off. `drop({ reset: true })` sends a TCP reset to the client, so it sees `ECONNRESET` and not a clean close. |
+| `proxy.delay({ ms, direction, scope })` | Every chunk waits `ms` before it is forwarded. Order is kept. Chunks already waiting when you call `off()` still wait out their time. |
+| `proxy.stallAfter({ bytes, direction, scope })` | Per connection and per direction: forwards exactly that many bytes, then nothing. The connection stays open. `off()` forwards what was held. The count starts when the fault is turned on. |
+| `proxy.onMessage(direction, handler, { scope })` | Calls `handler(message)` once per protocol message, before any of it is forwarded. The return value decides what happens. See below. |
+
+`scope` chooses the connections a fault covers: `all` (default) or `new` (only connections accepted after the call).
+
+Durations (`ms`, `delayMs`, `timeoutMs`) must be between 0 and 2147483647 ms, about 24.8 days. That is the longest a Node timer can hold. A larger value would fire after 1 ms, so it is rejected with a `RangeError`. There is no "forever": to hold something until you say so, use `'hold'` or `stallAfter`.
+
+### onMessage
+
+The handler gets framing information and nothing else:
+
+| Field | Meaning |
+| --- | --- |
+| `connection` | Id of the client connection, from 1 in accept order. |
+| `direction` | `toServer` or `toClient`. |
+| `kind` | `startup`, `ssl-request`, `gssenc-request`, `cancel-request`, `negotiation-reply` or `message`. |
+| `type` | The type byte as one character (`Q`, `D`, `Z`, ...). `null` for the untyped packets a client sends first. |
+| `name` | The protocol name: `Query`, `Parse`, `DataRow`, `ReadyForQuery`, `StartupMessage`, `CancelRequest`, `SSLRequest` and so on. `Unknown` if the type byte is not in the table. |
+| `length` | Bytes on the wire for this message, type byte and length field included. |
+| `seq` | Position of the message in its direction on its connection, from 0. |
+
+It must return one of these, synchronously:
+
+| Return | Effect |
+| --- | --- |
+| `'pass'` | Forward the message. |
+| `'drop'` | Remove the message from the stream. The connection stays open. |
+| `'hold'` | Keep the message until `release()` or `off()` is called on the handle. |
+| `{ delayMs: 300 }` | Keep the message for that long. |
+| `'close'` | Destroy the connection just before this message. Everything ahead of it in the same direction still arrives. |
+| `'closeAfter'` | Destroy the connection just after this message. The message arrives whole. |
+
+A TCP stream has one order. A held or delayed message therefore also holds back everything behind it in the same direction on the same connection. The other direction keeps flowing.
+
+With several handlers, they run in the order they were added and the first one that does not return `'pass'` decides. A handler may call `proxy.drop()`. A handler added from inside a handler starts with the next message.
+
+```js
+// Hold every CancelRequest for 300 ms.
+proxy.onMessage('toServer', (m) => (m.kind === 'cancel-request' ? { delayMs: 300 } : 'pass'));
+
+// Cut the socket right after the first DataRow.
+proxy.onMessage('toClient', (m) => (m.name === 'DataRow' ? 'closeAfter' : 'pass'));
+
+// Let two messages from the server through on each connection, then hold the rest.
+const fault = proxy.onMessage('toClient', (m) => (m.seq === 2 ? 'hold' : 'pass'));
+```
+
+### Looking at what happened
+
+`proxy.stats()` returns a fresh object each time:
+
+```
+{
+  connections: { accepted, open, blackholed, dropped, upstreamFailed, opaque },
+  toServer: { bytesReceived, bytesForwarded, messages: { Query: { seen, forwarded, dropped }, ... } },
+  toClient: { bytesReceived, bytesForwarded, messages: { DataRow: { seen, forwarded, dropped }, ... } },
+  errors: [ ... ]
+}
+```
+
+`seen` counts a message when its header reaches the proxy. `forwarded` counts it when the proxy has handed its last byte to the socket of the other side. Bytes for the server are not handed over, and not counted, until the connection to the server is established. `messages` is keyed by `name`.
+
+`proxy.waitFor(predicate, { timeoutMs })` resolves with the stats as soon as `predicate(stats)` is true. It rejects after `timeoutMs` (default 5000) with the stats in the message, and it rejects at once if the proxy records an error while it is waiting.
+
+`proxy.close()` stops listening, destroys every socket on both sides, clears every timer and rejects pending `waitFor` calls. It can be called twice.
+
+### Errors
+
+A fault that cannot do its job must not look like a fault that did nothing. The proxy records an error when:
+
+1. `onMessage` covers a connection whose stream the proxy cannot frame: TLS, GSSAPI encryption, or bytes that are not the protocol. The connection is destroyed.
+2. A handler throws, or returns something that is not an action. That handler is skipped for that message. Later handlers still run.
+3. The listening socket fails after it was opened. (No test covers this case.)
+
+A recorded error shows up in three places, in this order: a `waitFor` that is pending rejects with it, `stats().errors` lists it (the first 20 are kept), and `close()` rejects with the list after it has finished closing. That last one is why `t.after(() => proxy.close())` with no `.catch()` is the right cleanup: a test that never looked still fails.
+
+Do not call `close()` in a `finally` block. A rejection there replaces the test's own failure.
+
+Calling `onMessage` while an unframed connection is already open throws at the call, unless you pass `scope: 'new'`.
+
+### TLS
+
+TLS is passed through and never terminated. Once the server accepts an `SSLRequest`, the proxy sees only encrypted bytes on that connection. `refuse`, `blackhole`, `drop`, `delay` and `stallAfter` keep working. `onMessage` cannot work and fails as described under [Errors](#errors). To use it, turn TLS off for the test, for example with `sslmode=disable` or `ssl: false`.
+
+A client may react to the destroyed connection by reconnecting. postgres.js 3.4 was seen to reconnect in a tight loop in that situation. Other clients were not checked.
+
+If the server refuses the `SSLRequest` and the client carries on without TLS, the connection stays framed and everything works.
+
+## When to use something else
+
+- **[Toxiproxy](https://github.com/Shopify/toxiproxy)** is the established tool for this job, and with Testcontainers it is what most Node teams already reach for. It is a separate Go program driven over HTTP, with client libraries for many languages. It works for any TCP protocol and has faults this package does not, among others latency with jitter, bandwidth limits, slow close, slicing data into small pieces, closing after a byte limit, dropping chunks at random, and a probability on every fault. Two of its faults overlap with this package: `timeout` is close to `blackhole`, and `reset_peer` is close to `drop({ reset: true })`. Use it when your tests are not in Node, when one proxy must serve several services or several test processes, or when you need those faults. It does not know PostgreSQL messages, so it cannot hold "the CancelRequest" or cut "after the first DataRow", and it needs a binary or a container next to your tests.
+- **[pg-server](https://www.npmjs.com/package/pg-server)** is a Node proxy that parses the protocol and lets a callback see, rewrite or reject each SQL query. Use it when you need to match on the SQL text. This package never looks at it.
+- **Stopping or signalling the real server** (`pg_ctl stop -m immediate`, `pg_terminate_backend`) is better when the client should see what a real failing server sends, such as a `FATAL` error before the close. No proxy can produce that.
+- **A scripted fake server** is better when the server must say something a real server will not say on demand. This proxy never invents or edits a message. A fake server for one test is often 30 lines of `node:net`. For Go there is [jackc/pgmock](https://github.com/jackc/pgmock).
+- **Kernel-level tools** (`tc netem`, `iptables`, [Chaos Mesh](https://github.com/chaos-mesh/chaos-mesh)) are the only way to get loss or reordering at the packet level, or a silently dead peer. They need root, Linux or containers.
+
+Use this package when the test is a Node test, the fault is about a PostgreSQL connection, and you want to set it up and assert on it in a few lines in the same file.
+
+## Limits
+
+- **TLS and GSSAPI encryption are opaque.** See [TLS](#tls).
+- **Framing only.** The proxy reads the type byte and the length of each message and nothing else. A handler cannot match on SQL text, row contents or error codes.
+- **It removes and delays. It does not edit or invent.** Dropping a message leaves the client and the server in whatever state that produces. That is the point of the fault, and it is your test's job to expect it.
+- **One order per direction.** `hold` and `delayMs` block everything behind the message in that direction on that connection.
+- **Loopback only by default.** There is no authentication and no encryption of the proxy's own. `allowNonLoopback` exists for containers. Do not use it on a shared network.
+- **`refuse()` gives the port back to the OS.** If another process takes the port before `off()`, `off()` rejects and the proxy stays closed to new connections. Calling `refuse()` and `off()` again retries.
+- **`delay` is per chunk as read from the socket**, not per packet on the wire, and is as precise as Node timers. A close with no bytes ahead of it is passed on at once and is not delayed. (That last sentence is from reading the code. No test covers it.)
+- **A stalled or held direction buffers about 1 MB**, then the proxy stops reading from the sender. While it is not reading, it does not notice the sender closing. (No test in this repository covers the second sentence.)
+- **Closes and held bytes.** When one side finishes sending and closes normally, bytes the proxy is still holding from it are delivered first, then the close. A TCP reset from the client is different: bytes the proxy was holding for the server are discarded.
+- **TCP only.** No Unix domain sockets. One target per proxy.
+- **Tested on one setup.** PostgreSQL 16.14 only, macOS only, Node 22.23.1 and Node 26.3.0, `pg` 8.23 and `postgres` 3.4. Linux, Windows and other PostgreSQL versions have not been run. PostgreSQL 17 direct TLS and protocol 3.2 are handled by the framing code and covered by unit tests with hand-built bytes, not by a real server of that version.
+- **Not for production traffic.** It is a test tool. It has no connection limits and no access control.
+
+## Running the tests
+
+The unit tests need nothing:
+
+```sh
+npm install
+npm run typecheck
+npm test
+```
+
+`npm test` compiles `src/` to `dist/` first (`npm run build`), because one test runs the README example against the built package. Each test has a 30 second timeout.
+
+Without `PGPORT` the integration tests are skipped and say so. To run them, start a disposable PostgreSQL 16. With its `bin` directory on your `PATH`:
+
+```sh
+initdb -D .pgdata -U postgres -A trust
+pg_ctl -D .pgdata -o "-p 55483 -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l .pgdata.log -w start
+PGPORT=55483 npm test
+```
+
+The integration tests cut connections and leave short queries running. They refuse to run with `PGPORT=5432` unless `ALLOW_PGPORT_5432=1` is set. That check looks at the port number only, so do not set `PGHOST` to a server you care about. `PGHOST`, `PGUSER` and `PGDATABASE` are honoured and default to `127.0.0.1`, `postgres` and `postgres`. One run opens a few dozen connections, so many runs at once against one server can hit its `max_connections`.
+
+The TLS tests run only when the server has `ssl = on`, and the test for a refused `SSLRequest` runs only when it has not. To cover both, run the suite once more with TLS on:
+
+```sh
+openssl req -new -x509 -days 30 -nodes -subj "/CN=localhost" -keyout .pgdata/server.key -out .pgdata/server.crt
+chmod 600 .pgdata/server.key
+pg_ctl -D .pgdata -o "-p 55483 -c listen_addresses=127.0.0.1 -c unix_socket_directories='' -c ssl=on" -l .pgdata.log -w restart
+PGPORT=55483 npm test
+```
+
+Stop the server when you are done:
+
+```sh
+pg_ctl -D .pgdata -m fast -w stop
+```
+
+## Design
+
+[DESIGN.md](DESIGN.md) describes the framing state machine, the data path, and what was left out and why.
+
+## Security
+
+See [SECURITY.md](SECURITY.md).
+
+## Credit
+
+Architected and directed by Joshua Vivo (Shadow Vivo LLC), built with AI assistance (Claude). The design and the judgment are mine.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
