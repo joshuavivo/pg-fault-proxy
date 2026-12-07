@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { createProxy } from '../src/index.ts';
 import type { Proxy, ProxyMessage } from '../src/index.ts';
 import { cancelRequest, connect, gssencRequest, query, sleep, sslRequest, startUpstream, startup, typed, until } from './helpers.ts';
@@ -693,6 +694,89 @@ test('blackhole(): the proxy stops reading from a held client after about 64 KB'
 
   await fault.off();
   await until(() => upstream.peers.length === 1 && peerAt(upstream, 0).received().length === big.length, 'every byte at target', 20_000);
+});
+
+/** What one direction may hold: the documented 1 MB, with room for the chunk that crosses the line. */
+const HELD_BOUND = 2 * 1024 * 1024;
+const heldForServer = (proxy: Proxy): number => proxy.stats().toServer.bytesReceived - proxy.stats().toServer.bytesForwarded;
+
+test('a target that is slow to accept: the proxy holds about 1 MB, and every byte arrives in order once it connects', async (t) => {
+  const worker = new Worker(new URL('./fixtures/slow-accept-server.ts', import.meta.url));
+  const reports: { bytes: number; sha256: string }[] = [];
+  let targetPort = 0;
+  let blocking = false;
+  worker.on('message', (message: { port?: number; blocking?: boolean; bytes?: number; sha256?: string }) => {
+    if (message.port !== undefined) targetPort = message.port;
+    if (message.blocking === true) blocking = true;
+    if (message.bytes !== undefined && message.sha256 !== undefined) reports.push({ bytes: message.bytes, sha256: message.sha256 });
+  });
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const wake = (): void => {
+    Atomics.store(gate, 0, 1);
+    Atomics.notify(gate, 0);
+  };
+  const fillers: net.Socket[] = [];
+  t.after(async () => {
+    wake();
+    for (const filler of fillers) filler.destroy();
+    worker.postMessage({ stop: true });
+    await once(worker, 'exit');
+  });
+  await until(() => targetPort > 0, 'the target to listen');
+
+  // Stop the target accepting, then fill its queue so that the next connect has to wait.
+  worker.postMessage({ block: gate });
+  await until(() => blocking, 'the target to stop accepting');
+  let connected = 0;
+  for (let i = 0; i < 16; i++) {
+    const filler = net.connect({ host: '127.0.0.1', port: targetPort });
+    filler.on('error', () => {});
+    filler.once('connect', () => (connected += 1));
+    fillers.push(filler);
+  }
+  await sleep(300);
+  if (connected === fillers.length) return t.skip('this system completed every connect while the target was not accepting');
+
+  const proxy = await createProxy({ target: { port: targetPort } });
+  t.after(() => proxy.close());
+  const payload = typed('d', Buffer.alloc(24 * 1024 * 1024));
+  for (let i = 5; i < payload.length; i += 4096) payload.writeUInt32LE(i, i);
+  const sent = Buffer.concat([startup(), payload]);
+  const client = await connect(proxy.port);
+  client.socket.end(sent);
+
+  // The connect to the target is still pending. The proxy must have stopped reading from the client.
+  await until(() => proxy.stats().toServer.bytesReceived >= 1024 * 1024, 'the first megabyte at the proxy');
+  await sleep(500);
+  const before = proxy.stats();
+  assert.equal(before.toServer.bytesForwarded, 0, 'nothing is forwarded before the target connects');
+  assert.equal(before.connections.upstreamFailed, 0);
+  assert.ok(heldForServer(proxy) < HELD_BOUND, `the proxy holds ${heldForServer(proxy)} bytes while the target is not connected`);
+
+  // Let the target accept. Everything arrives, in order.
+  wake();
+  await until(() => reports.some((r) => r.bytes === sent.length), 'every byte at the target', 25_000);
+  assert.equal(reports.find((r) => r.bytes === sent.length)?.sha256, sha256(sent));
+  assert.deepEqual(proxy.stats().toServer.messages.CopyData, { seen: 1, forwarded: 1, dropped: 0 });
+});
+
+test('a closed "hold" gate after connect: the proxy holds about 1 MB, and every byte arrives in order after release()', async (t) => {
+  const { upstream, proxy } = await rig(t);
+  const fault = proxy.onMessage('toServer', (message) => (message.name === 'CopyData' ? 'hold' : 'pass'));
+  const payload = typed('d', Buffer.alloc(24 * 1024 * 1024));
+  for (let i = 5; i < payload.length; i += 4096) payload.writeUInt32LE(i, i);
+  const sent = Buffer.concat([startup(), payload]);
+  const client = await connect(proxy.port);
+  client.socket.write(sent);
+
+  await proxy.waitFor((s) => s.toServer.bytesReceived >= 1024 * 1024);
+  await sleep(300);
+  assert.equal(proxy.stats().toServer.bytesForwarded, startup().length);
+  assert.ok(heldForServer(proxy) < HELD_BOUND, `the proxy holds ${heldForServer(proxy)} bytes behind the gate`);
+
+  assert.equal(fault.release(), 1);
+  await until(() => peerAt(upstream, 0).received().length === sent.length, 'every byte at target', 20_000);
+  assert.equal(sha256(peerAt(upstream, 0).received()), sha256(sent));
 });
 
 test('a TCP reset from the client discards what the proxy was holding for the server', async (t) => {

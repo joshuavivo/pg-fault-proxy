@@ -743,7 +743,12 @@ class FaultProxy implements Proxy {
     const dest = lane.dest;
     if (conn.closed || dest === null || lane.finishing) return;
     // Bytes for the target wait until the target is reachable, so "forwarded" never counts bytes that went nowhere.
-    if (lane === conn.toServer && !conn.connected) return;
+    if (lane === conn.toServer && !conn.connected) {
+      // What waits here is bounded like everything else: past the limit the proxy stops reading from the client.
+      this.throttle(lane);
+      this.notify();
+      return;
+    }
 
     while (lane.queue.length > 0 && !lane.waitingDrain) {
       const item = lane.queue[0] as Item;
@@ -785,14 +790,18 @@ class FaultProxy implements Proxy {
       return;
     }
 
-    // Backpressure: stop reading from the sender while too much is waiting.
+    this.throttle(lane);
+    this.notify();
+  }
+
+  /** Backpressure: stop reading from the sender while too much is waiting, and start again when it is not. */
+  private throttle(lane: Lane): void {
     const shouldPause = lane.waitingDrain || lane.queuedBytes > HIGH_WATER_BYTES;
     if (shouldPause !== lane.paused) {
       lane.paused = shouldPause;
       if (shouldPause) lane.source?.pause();
       else lane.source?.resume();
     }
-    this.notify();
   }
 
   // ---- faults ------------------------------------------------------------

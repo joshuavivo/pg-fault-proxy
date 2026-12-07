@@ -109,7 +109,7 @@ Bytes for the server are not written until the connection to the server is estab
 
 ### Backpressure
 
-If the destination is full, or more than about 1 MB is queued in a lane, the proxy stops reading from the source socket and resumes when the queue drains. A stalled connection therefore holds a bounded amount of memory, and a large `COPY` behind a stall does not end up in the proxy's heap. One test pushes 24 MB at a stalled lane and checks both the bound and a hash of what arrives.
+If the destination is full, or more than about 1 MB is queued in a lane, the proxy stops reading from the source socket and resumes when the queue drains. A stalled connection therefore holds a bounded amount of memory, and a large `COPY` behind a stall does not end up in the proxy's heap. The same bound covers bytes that wait for the connection to the target to be established. Three tests push 24 MB at a lane that cannot move (a stall, a closed hold gate, a target that is slow to accept) and check both the bound and a hash of what arrives.
 
 ### Counters
 
