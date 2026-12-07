@@ -120,6 +120,8 @@ It must return one of these, synchronously:
 
 A TCP stream has one order. A held or delayed message therefore also holds back everything behind it in the same direction on the same connection. The other direction keeps flowing.
 
+A `CancelRequest` that is held or delayed and then let through is acted on by the server when it arrives. It cancels whatever that connection is running at that moment, which can be a later query.
+
 With several handlers, they run in the order they were added and the first one that does not return `'pass'` decides. A handler may call `proxy.drop()`. A handler added from inside a handler starts with the next message.
 
 ```js
