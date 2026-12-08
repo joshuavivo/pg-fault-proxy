@@ -1,8 +1,9 @@
 # Weekly update PRs for dev dependencies and for the Actions the workflows use.
 # Each one has to pass the same CI as any other change before it can merge.
 # The package has no runtime dependencies, so every npm entry here is a dev one.
-# The package job in test.yml installs typescript and @types/node by exact
-# version in a shell command. Dependabot does not update that line.
+# The package job in test.yml installs typescript (four versions: the one the
+# package is built with, and 6.0, 5.9 and 5.1 under other names) and @types/node
+# by exact version in a shell step. Dependabot does not update that step.
 version: 2
 updates:
   - package-ecosystem: npm

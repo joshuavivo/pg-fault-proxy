@@ -94,7 +94,11 @@ jobs:
           ls -l "$RUNNER_TEMP/pack"
           tar -tzf "$RUNNER_TEMP/pack/$TARBALL"
       # typescript and @types/node are installed by exact version here, so a new release cannot turn this job red by itself.
-      # Dependabot does not edit this line: when package-lock.json moves, change these two versions by hand in the same PR.
+      # The types are checked four times: with the TypeScript the package is built with (7.0.2), with 6.0.3, with 5.9.3, and with 5.1.6,
+      # the oldest one checked here. The three older ones are installed next to the first as "typescript-6-0", "typescript-5-9" and "typescript-5-1".
+      # Each compiler is called by its path and its version is checked, so the job cannot pass having run the wrong one.
+      # Dependabot does not edit this step: when package-lock.json moves, change the typescript version (install line and its grep)
+      # and the @types/node version by hand in the same PR. The three older compilers stay where they are.
       - name: Install the tarball with scripts blocked, import it and typecheck against its types
         run: |
           TARBALL=$(cat "$RUNNER_TEMP/tarball-name")
@@ -102,7 +106,7 @@ jobs:
           cd "$RUNNER_TEMP/consumer"
           npm init -y
           npm pkg set type=module
-          npm install --ignore-scripts --save-dev --save-exact "$RUNNER_TEMP/pack/$TARBALL" typescript@5.9.3 @types/node@22.20.7
+          npm install --ignore-scripts --save-dev --save-exact "$RUNNER_TEMP/pack/$TARBALL" typescript@7.0.2 "typescript-6-0@npm:typescript@6.0.3" "typescript-5-9@npm:typescript@5.9.3" "typescript-5-1@npm:typescript@5.1.6" @types/node@22.20.7
           test -f node_modules/pg-fault-proxy/dist/index.js
           cat > check.mjs <<'EOF'
           import { createProxy } from 'pg-fault-proxy';
@@ -117,5 +121,12 @@ jobs:
           createProxy({});
           export { make };
           EOF
-          npx tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
+          node node_modules/typescript/bin/tsc --version | grep -Fx 'Version 7.0.2'
+          node node_modules/typescript/bin/tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
+          node node_modules/typescript-6-0/bin/tsc --version | grep -Fx 'Version 6.0.3'
+          node node_modules/typescript-6-0/bin/tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
+          node node_modules/typescript-5-9/bin/tsc --version | grep -Fx 'Version 5.9.3'
+          node node_modules/typescript-5-9/bin/tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
+          node node_modules/typescript-5-1/bin/tsc --version | grep -Fx 'Version 5.1.6'
+          node node_modules/typescript-5-1/bin/tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
           echo "typecheck ok"
