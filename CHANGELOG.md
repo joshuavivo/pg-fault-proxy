@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.1.0] - 2026-12-07
+
+First public version.
+
+### Added
+- An in-process TCP proxy for PostgreSQL clients, created with `createProxy`. It sits between a client and a real server and has no runtime dependencies.
+- Faults: `refuse()`, `blackhole()`, `drop()` (with `reset: true` for a TCP reset), `delay()`, `stallAfter()` and `onMessage()`, which can pass, drop, hold, delay or cut at a chosen protocol message. `allow()` turns every fault off.
+- `stats()` and `waitFor()`, so a test can read what crossed the wire and wait for it.
+
+### Known limits
+- On Linux with a libuv older than 1.52 (Node 22.23.5 with libuv 1.51.0 in CI), a TCP reset that arrives together with data the proxy has not read yet is reported by Node as a normal end of stream. The held bytes are then delivered and the other side sees a normal close. In the same way, `drop({ reset: true })` shows the client `ECONNRESET` only if its runtime reports the reset.
+- A `CancelRequest` that is held or delayed and then let through is acted on by the server when it arrives, so it can cancel a later query on the connection it targets.
+
+[0.1.0]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.0
