@@ -6,13 +6,21 @@ It has no runtime dependencies and starts no extra process.
 
 ## Install
 
-It is not on npm yet. Install it from GitHub:
+It is not on the npm registry. Install the release tarball from GitHub:
+
+```sh
+npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.0/pg-fault-proxy-0.1.0.tgz
+```
+
+The tarball contains the compiled package, so the install runs no scripts and works with `--ignore-scripts`.
+
+You can also install straight from the repository:
 
 ```sh
 npm install --save-dev github:joshuavivo/pg-fault-proxy
 ```
 
-The install compiles the package, so it takes a little longer than a registry install.
+This compiles the package on your machine through the `prepare` script, so it takes longer, and it does not work where dependency scripts are blocked. With `npm install --ignore-scripts` the install succeeds and `dist/` is missing, and `bun add` (1.3.11) blocks the script by default.
 
 Requirements:
 
