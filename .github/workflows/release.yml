@@ -23,6 +23,10 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match v$VERSION"
             exit 1
           fi
+          if [ "$(node -p "require('./package.json').private === true")" = "true" ]; then
+            echo "::error::package.json has \"private\": true, so this version could not be published to npm"
+            exit 1
+          fi
           if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
