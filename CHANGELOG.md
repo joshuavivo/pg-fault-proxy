@@ -2,6 +2,15 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- The postgres.js integration tests run against postgres.js 4.2 and postgres.js 3.4, side by side. Until now they ran against 3.4 only. No change to the package's code.
+- The reconnect test no longer assumes that the first query after `off()` connects. After two failed connects, postgres.js 4 rejects a query at once, without connecting, until its backoff has passed.
+
+### Fixed
+- README: it said every query sent by postgres.js travels as `Parse`, `Bind`, `Execute` and never as `Query`. That holds for tagged queries. `sql.unsafe()` without parameters, `.simple()` and the `begin` of `sql.begin()` send `Query`; on postgres.js 4 so does its `commit`. Tests now check which messages `pg`, postgres.js 4 and postgres.js 3 send.
+
 ## [0.1.1] - 2026-12-07
 
 ### Changed

@@ -34,7 +34,7 @@ declare module 'pg' {
     constructor(config?: Config);
     /** Connections the pool holds right now, idle or in use. */
     readonly totalCount: number;
-    query(text: string): Promise<Result>;
+    query(text: string, values?: unknown[]): Promise<Result>;
     end(): Promise<void>;
   }
 

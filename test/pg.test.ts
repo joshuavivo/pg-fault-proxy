@@ -8,7 +8,7 @@ import { createProxy } from '../src/index.ts';
 import type { Proxy } from '../src/index.ts';
 import { until } from './helpers.ts';
 import { pgTarget } from './pg-env.ts';
-import { queriesForwarded, runExitClean, serverHasSsl } from './integration-helpers.ts';
+import { queriesForwarded, queryMessages, runExitClean, serverHasSsl } from './integration-helpers.ts';
 
 const target = pgTarget();
 const skip = typeof target === 'string' ? target : false;
@@ -184,6 +184,15 @@ test('pg: TLS with a message-aware fault fails loudly', { skip }, async (t) => {
   assert.equal(stats.errors.length, 1);
   assert.equal(stats.toServer.messages.StartupMessage, undefined);
   await assert.rejects(proxy.close(), /error\(s\) were recorded/);
+});
+
+test('pg: a query without parameters travels as Query, one with parameters as Parse, Bind, Execute', { skip }, async (t) => {
+  const { proxy, config } = await open(t);
+  const db = pool(t, config);
+  await db.query('select 1');
+  assert.deepEqual(queryMessages(proxy.stats()), { Query: 1, Parse: 0, Bind: 0, Execute: 0 });
+  await db.query('select $1::int', [1]);
+  assert.deepEqual(queryMessages(proxy.stats()), { Query: 1, Parse: 1, Bind: 1, Execute: 1 });
 });
 
 test('pg: after close() the process exits by itself', { skip }, async () => {

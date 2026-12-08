@@ -4,11 +4,12 @@
 // calls close(). It never calls process.exit(). If close() leaves a socket or
 // a timer behind, this process stays alive and the parent test fails.
 import pg from 'pg';
-import postgres from 'postgres';
+import postgres4 from 'postgres';
+import postgres3 from 'postgres3';
 import { createProxy } from '../../src/index.ts';
 
 const [library, host, port, user, database] = process.argv.slice(2);
-if (library !== 'pg' && library !== 'postgres') throw new Error('usage: exit-clean.ts pg|postgres host port user database');
+if (library !== 'pg' && library !== 'postgres' && library !== 'postgres3') throw new Error('usage: exit-clean.ts pg|postgres|postgres3 host port user database');
 const target = { host: host ?? '127.0.0.1', port: Number(port) };
 const base = { host: '127.0.0.1', user: user ?? 'postgres', database: database ?? 'postgres' };
 
@@ -34,6 +35,7 @@ if (library === 'pg') {
   slow = client.query('select pg_sleep(2)').catch(() => 'failed');
   endClient = () => client.end().catch(() => {});
 } else {
+  const postgres = library === 'postgres3' ? (postgres3 as unknown as typeof postgres4) : postgres4;
   const sql = postgres({ ...base, port: proxy.port, max: 1, fetch_types: false, onnotice: () => {} });
   await sql`select 1`;
   const before = sent();
