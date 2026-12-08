@@ -72,7 +72,7 @@ Two things in it matter in every test:
 - **Register `t.after(() => proxy.close())` right after `createProxy`.** The proxy holds a listening socket. If a test fails before it closes the proxy, the test file never exits. Do not add `.catch()` to it: `close()` rejects when the proxy recorded an error, and that is how you find out. See [Errors](#errors).
 - **Wait on a counter, not on a sleep.** `waitFor` resolves when the proxy has done the thing you are waiting for.
 
-A query without parameters sent by `pg` travels as one `Query` message. A query with parameters, and every query sent by postgres.js, travels as `Parse`, `Bind`, `Execute` and never as `Query`. Wait on the message your client actually sends, for example `stats.toServer.messages.Execute?.forwarded === 1`.
+A query without parameters sent by `pg` travels as one `Query` message, and one with parameters as `Parse`, `Bind`, `Execute`. A tagged query sent by postgres.js (``sql`...` ``) travels as `Parse`, `Bind`, `Execute`, with or without parameters. postgres.js prepares it by default, so when the same query runs again on the same connection there is no second `Parse`. `sql.unsafe()` without parameters and `.simple()` travel as `Query`. So does the `begin` that `sql.begin()` sends, and on postgres.js 4 its `commit`. Wait on the message your client actually sends, for example `stats.toServer.messages.Execute?.forwarded === 1`.
 
 ## API
 

@@ -9,7 +9,7 @@ import { createProxy } from '../src/index.ts';
 import type { Proxy } from '../src/index.ts';
 import { sleep, until } from './helpers.ts';
 import { pgTarget } from './pg-env.ts';
-import { queriesForwarded, runExitClean, serverHasSsl } from './integration-helpers.ts';
+import { queriesForwarded, queryMessages, runExitClean, serverHasSsl } from './integration-helpers.ts';
 
 const target = pgTarget();
 const skip = typeof target === 'string' ? target : false;
@@ -218,6 +218,30 @@ for (const { label, library, postgres } of clients) {
     assert.equal(proxy.stats().toServer.messages.Query, undefined);
     await sql.end({ timeout: 0 });
     await assert.rejects(proxy.close(), /error\(s\) were recorded/);
+  });
+
+  test(`${label}: a tagged query travels as Parse, Bind, Execute; unsafe() without parameters, simple() and begin as Query`, { skip }, async (t) => {
+    const { proxy, sql } = await open(t);
+    const sent = () => queryMessages(proxy.stats());
+    await sql`select 1`;
+    assert.deepEqual(sent(), { Query: 0, Parse: 1, Bind: 1, Execute: 1 });
+    await sql`select ${1}::int`;
+    assert.deepEqual(sent(), { Query: 0, Parse: 2, Bind: 2, Execute: 2 });
+    // The client prepared the first query, so running it again on the same connection sends no second Parse.
+    await sql`select 1`;
+    assert.deepEqual(sent(), { Query: 0, Parse: 2, Bind: 3, Execute: 3 });
+    await sql.unsafe('select 1');
+    assert.deepEqual(sent(), { Query: 1, Parse: 2, Bind: 3, Execute: 3 });
+    await sql.unsafe('select $1::int', [1]);
+    assert.deepEqual(sent(), { Query: 1, Parse: 3, Bind: 4, Execute: 4 });
+    await sql`select 1`.simple();
+    assert.deepEqual(sent(), { Query: 2, Parse: 3, Bind: 4, Execute: 4 });
+
+    // A transaction with nothing in it: begin travels as Query on both majors. postgres.js 4 sends commit as Query
+    // too. postgres.js 3 sends commit as Parse, Bind, Execute.
+    await sql.begin(async () => {});
+    const after = library === 'postgres' ? { Query: 4, Parse: 3, Bind: 4, Execute: 4 } : { Query: 3, Parse: 4, Bind: 5, Execute: 5 };
+    assert.deepEqual(sent(), after);
   });
 
   test(`${label}: after close() the process exits by itself`, { skip }, async () => {

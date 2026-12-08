@@ -9,6 +9,17 @@ export function queriesForwarded(stats: Stats): number {
   return (stats.toServer.messages.Query?.forwarded ?? 0) + (stats.toServer.messages.Execute?.forwarded ?? 0);
 }
 
+/** How many Query, Parse, Bind and Execute messages have gone to the server. The README says which client sends which. */
+export function queryMessages(stats: Stats): { Query: number; Parse: number; Bind: number; Execute: number } {
+  const m = stats.toServer.messages;
+  return {
+    Query: m.Query?.forwarded ?? 0,
+    Parse: m.Parse?.forwarded ?? 0,
+    Bind: m.Bind?.forwarded ?? 0,
+    Execute: m.Execute?.forwarded ?? 0,
+  };
+}
+
 /** Does the server accept TLS? Asked on a direct connection, not through the proxy. */
 export async function serverHasSsl(target: PgTarget): Promise<boolean> {
   const client = new pg.Client(target);
