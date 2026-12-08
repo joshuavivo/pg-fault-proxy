@@ -93,7 +93,8 @@ jobs:
           echo "$TARBALL" > "$RUNNER_TEMP/tarball-name"
           ls -l "$RUNNER_TEMP/pack"
           tar -tzf "$RUNNER_TEMP/pack/$TARBALL"
-      # typescript and @types/node are pinned to the versions in package-lock.json, so a new major cannot turn this job red by itself.
+      # typescript and @types/node are installed by exact version here, so a new release cannot turn this job red by itself.
+      # Dependabot does not edit this line: when package-lock.json moves, change these two versions by hand in the same PR.
       - name: Install the tarball with scripts blocked, import it and typecheck against its types
         run: |
           TARBALL=$(cat "$RUNNER_TEMP/tarball-name")
