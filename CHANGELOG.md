@@ -10,6 +10,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - The package is built with TypeScript 7.0 (was 5.9). The built JavaScript differs only in the quote style of two lines (one re-export, one import), and the type declarations are the same. CI checks the published types with TypeScript 7.0, 6.0, 5.9 and 5.1.
 
 ### Fixed
+- README: the oldest TypeScript for the types is 5.1, not 5.0. With TypeScript 5.0.4 and `@types/node` 22.20.7 a consumer's type check fails with two errors inside `@types/node`, unless `skipLibCheck` is on. The package's own declarations did not change.
 - README: it said every query sent by postgres.js travels as `Parse`, `Bind`, `Execute` and never as `Query`. That holds for tagged queries. `sql.unsafe()` without parameters, `.simple()` and the `begin` of `sql.begin()` send `Query`; on postgres.js 4 so does its `commit`. Tests now check which messages `pg`, postgres.js 4 and postgres.js 3 send.
 
 ## [0.1.1] - 2026-12-07

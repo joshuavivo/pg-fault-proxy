@@ -95,7 +95,7 @@ jobs:
           tar -tzf "$RUNNER_TEMP/pack/$TARBALL"
       # typescript and @types/node are installed by exact version here, so a new release cannot turn this job red by itself.
       # The types are checked four times: with the TypeScript the package is built with (7.0.2), with 6.0.3, with 5.9.3, and with 5.1.6,
-      # the oldest one checked here. The three older ones are installed next to the first as "typescript-6-0", "typescript-5-9" and "typescript-5-1".
+      # the oldest the README says works. The three older ones are installed next to the first as "typescript-6-0", "typescript-5-9" and "typescript-5-1".
       # Each compiler is called by its path and its version is checked, so the job cannot pass having run the wrong one.
       # Dependabot does not edit this step: when package-lock.json moves, change the typescript version (install line and its grep)
       # and the @types/node version by hand in the same PR. The three older compilers stay where they are.

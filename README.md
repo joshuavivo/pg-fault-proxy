@@ -33,7 +33,7 @@ This compiles the package on your machine through the `prepare` script, so it ta
 Requirements:
 
 - Node.js 22.18 or later. The package is ESM only.
-- TypeScript 5.0 or later, if you use the types.
+- TypeScript 5.1 or later, if you use the types.
 - A PostgreSQL server to point it at. The proxy does not start one. Use a disposable server.
 
 ## Example
