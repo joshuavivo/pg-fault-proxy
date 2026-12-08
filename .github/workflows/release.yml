@@ -1,0 +1,76 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag must be v plus the version in package.json
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "tag $GITHUB_REF_NAME, package.json version $VERSION"
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match v$VERSION"
+            exit 1
+          fi
+          if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+          if ! grep -qF "releases/download/v$VERSION/" README.md; then
+            echo "::error::README.md does not contain the install URL releases/download/v$VERSION/, so it would ship a stale install command"
+            exit 1
+          fi
+
+  # The same jobs CI runs (the Node matrix, TLS and the package check), reused from test.yml.
+  test:
+    needs: check-tag
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: [check-tag, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Build
+        run: npm run build
+      - name: Pack
+        run: npm pack --ignore-scripts
+      - name: Notes from the CHANGELOG section of this version, then the tarball's sha256
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          V="$VERSION" awk '
+            index($0, "## [" ENVIRON["V"] "]") == 1 { on = 1; next }
+            on && index($0, "## [") == 1 { exit }
+            on && /^\[[^]]+\]: / { next }
+            on { print }
+          ' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          printf '\nSHA-256 of pg-fault-proxy-%s.tgz: %s\n' "$VERSION" "$(sha256sum "pg-fault-proxy-$VERSION.tgz" | cut -d' ' -f1)" >> "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Create the release with the tarball attached
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          gh release create "$GITHUB_REF_NAME" "pg-fault-proxy-$VERSION.tgz" \
+            --verify-tag --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
