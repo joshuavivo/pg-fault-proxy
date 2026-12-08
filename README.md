@@ -1,18 +1,26 @@
 # pg-fault-proxy
 
+[![tests](https://github.com/joshuavivo/pg-fault-proxy/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/joshuavivo/pg-fault-proxy/actions/workflows/test.yml)
+[![release](https://img.shields.io/github/v/release/joshuavivo/pg-fault-proxy)](https://github.com/joshuavivo/pg-fault-proxy/releases)
+[![npm](https://img.shields.io/npm/v/pg-fault-proxy)](https://www.npmjs.com/package/pg-fault-proxy)
+[![node](https://img.shields.io/badge/node-%E2%89%A522.18-informational)](package.json)
+[![license: MIT](https://img.shields.io/badge/license-MIT-informational)](LICENSE)
+
 Put a PostgreSQL connection into an exact bad state from inside a Node test. It is an in-process TCP proxy between any PostgreSQL client and a real server that can refuse, blackhole, cut, delay or stall, at a chosen protocol message, and tells you what crossed the wire.
 
 It has no runtime dependencies and starts no extra process.
 
 ## Install
 
-It is not on the npm registry. Install the release tarball from GitHub:
-
 ```sh
-npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.0/pg-fault-proxy-0.1.0.tgz
+npm install --save-dev pg-fault-proxy
 ```
 
-The tarball contains the compiled package, so the install runs no scripts and works with `--ignore-scripts`.
+The package on npm is already compiled, so the install runs no scripts and works with `--ignore-scripts`. The npm package is the same file that is attached to the GitHub release, and the release notes give its SHA-256:
+
+```sh
+npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.1/pg-fault-proxy-0.1.1.tgz
+```
 
 You can also install straight from the repository:
 
