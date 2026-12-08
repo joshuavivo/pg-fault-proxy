@@ -23,6 +23,13 @@ updates:
       # against APIs Node 22 lacks.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # "postgres3" is postgres.js 3 on purpose: the tests run against it next to
+      # the current major, which is the "postgres" entry. When this was written
+      # Dependabot skipped npm aliases ("npm:postgres@..."), so it does not update
+      # "postgres3" at all: bump it by hand. This entry does nothing today and is
+      # here in case Dependabot starts to follow aliases.
+      - dependency-name: "postgres3"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

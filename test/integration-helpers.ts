@@ -21,7 +21,7 @@ export async function serverHasSsl(target: PgTarget): Promise<boolean> {
 }
 
 /** Run the exit-clean fixture. Resolves with its output, or rejects if it is still alive after timeoutMs. */
-export function runExitClean(library: 'pg' | 'postgres', target: PgTarget, timeoutMs = 15_000): Promise<string> {
+export function runExitClean(library: 'pg' | 'postgres' | 'postgres3', target: PgTarget, timeoutMs = 15_000): Promise<string> {
   const script = fileURLToPath(new URL('./fixtures/exit-clean.ts', import.meta.url));
   const args = [script, library, target.host, String(target.port), target.user, target.database];
   return new Promise((resolve, reject) => {

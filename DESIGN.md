@@ -131,7 +131,7 @@ The same rule is why durations above 2147483647 ms are rejected. Node would run 
 
 `close()` marks every fault inactive, closes the listening socket, destroys every connection (which clears the timers of every gate in its queues), rejects pending `waitFor` calls, and waits for every listening socket it ever opened to report closed.
 
-This is tested with child processes that never call `process.exit()` and must end by themselves. Three need no PostgreSQL: one leaves a message behind a ten-minute delay timer, a hold, a stall, a blackholed client and a pending `waitFor`; two have a handler that calls `drop()` or `close()` and then asks for a ten-minute delay. Two more do the first scenario through `pg` and postgres.js against a real server.
+This is tested with child processes that never call `process.exit()` and must end by themselves. Three need no PostgreSQL: one leaves a message behind a ten-minute delay timer, a hold, a stall, a blackholed client and a pending `waitFor`; two have a handler that calls `drop()` or `close()` and then asks for a ten-minute delay. Three more do the first scenario against a real server: one through `pg` and one through each postgres.js major (4 and 3).
 
 ## Safety choices
 

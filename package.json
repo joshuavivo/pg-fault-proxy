@@ -48,7 +48,8 @@
   "devDependencies": {
     "@types/node": "^22.18.0",
     "pg": "^8.16.0",
-    "postgres": "^3.4.7",
+    "postgres": "^4.2.0",
+    "postgres3": "npm:postgres@^3.4.10",
     "typescript": "^5.9.0"
   }
 }
