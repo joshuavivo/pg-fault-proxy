@@ -50,6 +50,6 @@
     "pg": "^8.16.0",
     "postgres": "^4.2.0",
     "postgres3": "npm:postgres@^3.4.10",
-    "typescript": "^5.9.0"
+    "typescript": "^7.0.2"
   }
 }
