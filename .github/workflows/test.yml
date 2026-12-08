@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -73,3 +74,47 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: cat .pgdata.log
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - run: npm ci
+      - name: Pack the tarball
+        run: |
+          mkdir "$RUNNER_TEMP/pack"
+          TARBALL=$(npm pack --pack-destination "$RUNNER_TEMP/pack" | tail -1)
+          echo "$TARBALL" > "$RUNNER_TEMP/tarball-name"
+          ls -l "$RUNNER_TEMP/pack"
+          tar -tzf "$RUNNER_TEMP/pack/$TARBALL"
+      # typescript and @types/node are pinned to the versions in package-lock.json, so a new major cannot turn this job red by itself.
+      - name: Install the tarball with scripts blocked, import it and typecheck against its types
+        run: |
+          TARBALL=$(cat "$RUNNER_TEMP/tarball-name")
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm init -y
+          npm pkg set type=module
+          npm install --ignore-scripts --save-dev --save-exact "$RUNNER_TEMP/pack/$TARBALL" typescript@5.9.3 @types/node@22.20.7
+          test -f node_modules/pg-fault-proxy/dist/index.js
+          cat > check.mjs <<'EOF'
+          import { createProxy } from 'pg-fault-proxy';
+          if (typeof createProxy !== 'function') throw new Error('createProxy is not a function');
+          console.log('import ok:', typeof createProxy);
+          EOF
+          node check.mjs
+          cat > check.ts <<'EOF'
+          import { createProxy, type Proxy } from 'pg-fault-proxy';
+          const make: () => Promise<Proxy> = () => createProxy({ target: { host: '127.0.0.1', port: 5432 } });
+          // @ts-expect-error the target is required
+          createProxy({});
+          export { make };
+          EOF
+          npx tsc --noEmit --strict --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck false check.ts
+          echo "typecheck ok"
