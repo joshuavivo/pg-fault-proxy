@@ -1,7 +1,6 @@
 {
   "name": "pg-fault-proxy",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.1",
   "description": "In-process fault-injection TCP proxy for testing PostgreSQL clients in Node.js. Refuse, blackhole, cut, delay or stall a connection at a chosen protocol message. Zero dependencies.",
   "keywords": [
     "postgresql",
