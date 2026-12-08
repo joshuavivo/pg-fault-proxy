@@ -19,7 +19,7 @@ npm install --save-dev pg-fault-proxy
 The package on npm is already compiled, so the install runs no scripts and works with `--ignore-scripts`. The npm package is the same file that is attached to the GitHub release, and the release notes give its SHA-256:
 
 ```sh
-npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.1/pg-fault-proxy-0.1.1.tgz
+npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.2/pg-fault-proxy-0.1.2.tgz
 ```
 
 You can also install straight from the repository:

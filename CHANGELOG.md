@@ -2,16 +2,20 @@
 
 All notable changes to this project are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.1.2] - 2026-12-08
+
+The proxy's source code is the same as 0.1.1. This version carries corrected documentation, wider tests and a newer compiler.
 
 ### Changed
-- The postgres.js integration tests run against postgres.js 4.2 and postgres.js 3.4, side by side. Until now they ran against 3.4 only. No change to the package's code.
+- The postgres.js integration tests run against postgres.js 4.2 and postgres.js 3.4, side by side. Until now they ran against 3.4 only.
 - The reconnect test no longer assumes that the first query after `off()` connects. After two failed connects, postgres.js 4 rejects a query at once, without connecting, until its backoff has passed.
 - The package is built with TypeScript 7.0 (was 5.9). The built JavaScript differs only in the quote style of two lines (one re-export, one import), and the type declarations are the same. CI checks the published types with TypeScript 7.0, 6.0, 5.9 and 5.1.
+- README: the note on clients that reconnect after a destroyed connection now covers postgres.js 4.2 (4 or 5 connections in the first second, where 3.4 made several hundred), and the tested-versions line names postgres.js 4.2 and 3.4.
+- DESIGN.md: three exit tests run against a real server (`pg`, postgres.js 4 and postgres.js 3), not two.
 
 ### Fixed
 - README: the oldest TypeScript for the types is 5.1, not 5.0. With TypeScript 5.0.4 and `@types/node` 22.20.7 a consumer's type check fails with two errors inside `@types/node`, unless `skipLibCheck` is on. The package's own declarations did not change.
-- README: it said every query sent by postgres.js travels as `Parse`, `Bind`, `Execute` and never as `Query`. That holds for tagged queries. `sql.unsafe()` without parameters, `.simple()` and the `begin` of `sql.begin()` send `Query`; on postgres.js 4 so does its `commit`. Tests now check which messages `pg`, postgres.js 4 and postgres.js 3 send.
+- README: it said every query sent by postgres.js travels as `Parse`, `Bind`, `Execute` and never as `Query`. That holds for tagged queries. `sql.unsafe()` without parameters, `.simple()` and the `begin` of `sql.begin()` send `Query`; on postgres.js 4 so does its `commit`. Tests now check which messages `pg`, postgres.js 4 and postgres.js 3 send. The paragraph also says that postgres.js prepares tagged queries by default, so a repeated query sends no second `Parse`.
 
 ## [0.1.1] - 2026-12-07
 
@@ -31,5 +35,6 @@ First public version.
 - On Linux with a libuv older than 1.52 (Node 22.23.5 with libuv 1.51.0 in CI), a TCP reset that arrives together with data the proxy has not read yet is reported by Node as a normal end of stream. The held bytes are then delivered and the other side sees a normal close. In the same way, `drop({ reset: true })` shows the client `ECONNRESET` only if its runtime reports the reset.
 - A `CancelRequest` that is held or delayed and then let through is acted on by the server when it arrives, so it can cancel a later query on the connection it targets.
 
+[0.1.2]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.2
 [0.1.1]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.1
 [0.1.0]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.0
