@@ -7,6 +7,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ### Added
 - `examples/python-psycopg`: a Python script (psycopg 3) and a small Node control script that cut one connection before `COMMIT` reaches the server, and again before the server's reply to `COMMIT` reaches the client. The client gets `OperationalError` in both cases; the table holds 0 rows in the first and 1 in the second. The example is in the repository, not in the npm package.
 - README: a section, "A client that is not written in Node", with the command and the output. It says that `onMessage` needs TLS off in the client, and that the message numbers are for the way psycopg sends that one transaction.
+- CI runs the Python example in the test job and checks both output lines.
 
 ### Changed
 - README: the Toxiproxy comparison now points at that section for tests that are not in Node.
