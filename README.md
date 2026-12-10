@@ -74,6 +74,21 @@ Two things in it matter in every test:
 
 A query without parameters sent by `pg` travels as one `Query` message, and one with parameters as `Parse`, `Bind`, `Execute`. A tagged query sent by postgres.js (``sql`...` ``) travels as `Parse`, `Bind`, `Execute`, with or without parameters. postgres.js prepares it by default, so when the same query runs again on the same connection there is no second `Parse`. `sql.unsafe()` without parameters and `.simple()` travel as `Query`. So does the `begin` that `sql.begin()` sends, and on postgres.js 4 its `commit`. Wait on the message your client actually sends, for example `stats.toServer.messages.Execute?.forwarded === 1`.
 
+## A client that is not written in Node
+
+The proxy frames the PostgreSQL messages and does not look at which client sent them, so a client in another language connects to `proxy.port` as it would to a server over TCP. For `onMessage`, turn TLS off in the client (libpq clients default to `sslmode=prefer`, see [TLS](#tls)). Only the side that arms the fault has to be Node. [examples/python-psycopg](examples/python-psycopg) is the one case that was run: a Python script starts a small Node script, [control.mjs](examples/python-psycopg/control.mjs), which cuts the connection at a message named on its command line. psycopg 3 runs one transaction through the proxy, then the script asks the server directly what it holds. After the setup in the [example's README](examples/python-psycopg/README.md) (build, psycopg, a disposable server):
+
+```sh
+venv/bin/python examples/python-psycopg/run.py 55483
+```
+
+```
+before the server gets COMMIT: client saw OperationalError, rows in ledger: 0
+after the server committed, before the client hears it: client saw OperationalError, rows in ledger: 1
+```
+
+The client gets the same error in both cases. Only asking the server shows that in the second one the transaction committed. Six runs gave the same output. The cuts are chosen by message number, and the numbers are for the way psycopg sends this one transaction; the example's README has the versions and what changes the numbers. No other language or driver was run.
+
 ## API
 
 ```
@@ -194,13 +209,13 @@ If the server refuses the `SSLRequest` and the client carries on without TLS, th
 
 ## When to use something else
 
-- **[Toxiproxy](https://github.com/Shopify/toxiproxy)** is the established tool for this job, and with Testcontainers it is what most Node teams already reach for. It is a separate Go program driven over HTTP, with client libraries for many languages. It works for any TCP protocol and has faults this package does not, among others latency with jitter, bandwidth limits, slow close, slicing data into small pieces, closing after a byte limit, dropping chunks at random, and a probability on every fault. Two of its faults overlap with this package: `timeout` is close to `blackhole`, and `reset_peer` is close to `drop({ reset: true })`. Use it when your tests are not in Node, when one proxy must serve several services or several test processes, or when you need those faults. It does not know PostgreSQL messages, so it cannot hold "the CancelRequest" or cut "after the first DataRow", and it needs a binary or a container next to your tests.
+- **[Toxiproxy](https://github.com/Shopify/toxiproxy)** is the established tool for this job, and with Testcontainers it is what most Node teams already reach for. It is a separate Go program driven over HTTP, with client libraries for many languages. It works for any TCP protocol and has faults this package does not, among others latency with jitter, bandwidth limits, slow close, slicing data into small pieces, closing after a byte limit, dropping chunks at random, and a probability on every fault. Two of its faults overlap with this package: `timeout` is close to `blackhole`, and `reset_peer` is close to `drop({ reset: true })`. Use it when your tests are not in Node and you do not want a Node process next to them (see [A client that is not written in Node](#a-client-that-is-not-written-in-node) for what that takes), when one proxy must serve several services or several test processes, or when you need those faults. It does not know PostgreSQL messages, so it cannot hold "the CancelRequest" or cut "after the first DataRow", and it needs a binary or a container next to your tests.
 - **[pg-server](https://www.npmjs.com/package/pg-server)** is a Node proxy that parses the protocol and lets a callback see, rewrite or reject each SQL query. Use it when you need to match on the SQL text. This package never looks at it.
 - **Stopping or signalling the real server** (`pg_ctl stop -m immediate`, `pg_terminate_backend`) is better when the client should see what a real failing server sends, such as a `FATAL` error before the close. No proxy can produce that.
 - **A scripted fake server** is better when the server must say something a real server will not say on demand. This proxy never invents or edits a message. A fake server for one test is often 30 lines of `node:net`. For Go there is [jackc/pgmock](https://github.com/jackc/pgmock).
 - **Kernel-level tools** (`tc netem`, `iptables`, [Chaos Mesh](https://github.com/chaos-mesh/chaos-mesh)) are the only way to get loss or reordering at the packet level, or a silently dead peer. They need root, Linux or containers.
 
-Use this package when the test is a Node test, the fault is about a PostgreSQL connection, and you want to set it up and assert on it in a few lines in the same file.
+Use this package when the test is a Node test, or can start a small Node script, the fault is about a PostgreSQL connection, and you want to set it up and assert on it in a few lines in the same file.
 
 ## Limits
 

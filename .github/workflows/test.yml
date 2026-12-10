@@ -46,6 +46,14 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run example
+      - name: Run the Python example (psycopg is pinned so a new release cannot turn this red by itself)
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet "psycopg[binary]==3.3.10"
+          "$RUNNER_TEMP/venv/bin/python" examples/python-psycopg/run.py "$PGPORT" | tee "$RUNNER_TEMP/python-example.txt"
+          grep -Fx 'before the server gets COMMIT: client saw OperationalError, rows in ledger: 0' "$RUNNER_TEMP/python-example.txt"
+          grep -Fx 'after the server committed, before the client hears it: client saw OperationalError, rows in ledger: 1' "$RUNNER_TEMP/python-example.txt"
 
   tls:
     runs-on: ubuntu-latest
