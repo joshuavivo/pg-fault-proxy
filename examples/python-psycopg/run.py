@@ -4,13 +4,17 @@ Usage: python3 run.py <server port>
 """
 import json
 import os
+import select
 import subprocess
 import sys
 
 import psycopg
 
+if len(sys.argv) != 2:
+    sys.exit("usage: run.py <server port>")
 SERVER_PORT = int(sys.argv[1])
-assert SERVER_PORT != 5432, "use a disposable server, not the default port"
+if SERVER_PORT == 5432:
+    sys.exit("use a disposable server, not the default port")
 
 
 def dsn(port):
@@ -33,7 +37,13 @@ for entry, (label, direction, name, nth) in enumerate(CASES):
         ["node", os.path.join(os.path.dirname(os.path.abspath(__file__)), "control.mjs"), str(SERVER_PORT), direction, name, str(nth)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
     )
-    port = json.loads(proxy.stdout.readline())["port"]
+    ready, _, _ = select.select([proxy.stdout], [], [], 10)
+    line = proxy.stdout.readline() if ready else ""
+    if not line:
+        proxy.kill()
+        proxy.wait()
+        sys.exit(f"{label}: control.mjs did not print its port (was `npm install && npm run build` run?)")
+    port = json.loads(line)["port"]
     key = f"entry-{entry}"
     try:
         with psycopg.connect(dsn(port)) as conn:

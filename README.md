@@ -79,7 +79,7 @@ A query without parameters sent by `pg` travels as one `Query` message, and one 
 The proxy frames the PostgreSQL messages and does not look at which client sent them, so a client in another language connects to `proxy.port` as it would to a server over TCP. For `onMessage`, turn TLS off in the client (libpq clients default to `sslmode=prefer`, see [TLS](#tls)). Only the side that arms the fault has to be Node. [examples/python-psycopg](examples/python-psycopg) is the one case that was run: a Python script starts a small Node script, [control.mjs](examples/python-psycopg/control.mjs), which cuts the connection at a message named on its command line. psycopg 3 runs one transaction through the proxy, then the script asks the server directly what it holds. After the setup in the [example's README](examples/python-psycopg/README.md) (build, psycopg, a disposable server):
 
 ```sh
-python3 examples/python-psycopg/run.py 55483
+venv/bin/python examples/python-psycopg/run.py 55483
 ```
 
 ```

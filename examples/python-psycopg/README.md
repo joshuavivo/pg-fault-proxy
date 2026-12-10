@@ -29,6 +29,6 @@ after the server committed, before the client hears it: client saw OperationalEr
 
 `control.mjs` imports `pg-fault-proxy` by name, which resolves inside this repository once it is built. To use the two files elsewhere, install the package next to `control.mjs`.
 
-`run.py` drops and creates the table `ledger` in the `postgres` database of the server it is given, and refuses port 5432. It connects to 127.0.0.1 as user `postgres` with no password and TLS off (`sslmode=disable`), and does not read the `PG*` environment variables.
+`run.py` drops and creates the table `ledger` in the `postgres` database of the server it is given, and refuses port 5432. Its connection string names the host (127.0.0.1), the port, the user (`postgres`), the database and `sslmode=disable`, so `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and `PGSSLMODE` are not used. libpq still reads other `PG*` variables that are set, for example `PGHOSTADDR`, `PGPASSWORD` and `PGOPTIONS`, so unset them first.
 
-It was run six times on one machine with the same output each time. The versions: PostgreSQL 16.14, Node 26.3.0, Python 3.14.6, psycopg 3.3.10 (binary build, libpq 18.7), macOS. Nothing else was tried.
+It was run six times on one machine with the same output each time. The versions: PostgreSQL 16.14, Node 26.3.0, Python 3.14.6, psycopg 3.3.10 (binary build, libpq 18.7), macOS. CI also runs it on Linux, on Node 22, 24 and 26 against a `postgres:16` container, with psycopg pinned to 3.3.10.
