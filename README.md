@@ -72,6 +72,12 @@ test('the pool recovers after its connection is cut in the middle of a query', a
 });
 ```
 
+To run it in your own project, install `pg` next to this package (`npm install --save-dev pg-fault-proxy pg`) and save the file as `drop.test.mts`. Save it as `.mts` rather than `.ts` because a fresh `npm init -y` (npm 11.16.0) writes `"type": "commonjs"`, and Node then loads a `.ts` file as CommonJS and fails with `Cannot use import statement outside a module`. Setting `"type": "module"` in `package.json` fixes that too. With a disposable server listening on port 55483:
+
+```sh
+PGPORT=55483 node --test drop.test.mts
+```
+
 To run it from a clone of this repository, start a disposable server as shown under [Running the tests](#running-the-tests), then:
 
 ```sh
