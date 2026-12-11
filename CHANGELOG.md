@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 ### Changed
 - README: the Toxiproxy comparison now points at that section for tests that are not in Node.
 - README: a short section near the top, "What it shows you", with the two output lines of the psycopg example and what you need to try it.
+- README: how to run the Example in your own project: install `pg` too, and save the file as `.mts` (or set `"type": "module"`), because `npm init -y` in npm 11.16.0 writes `"type": "commonjs"` and the import then fails.
 
 ## [0.1.2] - 2026-12-08
 
