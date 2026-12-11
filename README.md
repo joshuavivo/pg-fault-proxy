@@ -10,6 +10,17 @@ Put a PostgreSQL connection into an exact bad state from inside a Node test. It 
 
 It has no runtime dependencies and starts no extra process.
 
+## What it shows you
+
+A client library can report the same error whether or not the server committed. Here a Node script using this package cuts a psycopg 3 connection at one chosen message, and a direct query then shows what the server holds. This is the output of [examples/python-psycopg](examples/python-psycopg), which runs the same insert-and-commit twice and cuts the connection at a different message each time; psycopg raises `OperationalError` both times:
+
+```
+before the server gets COMMIT: client saw OperationalError, rows in ledger: 0
+after the server committed, before the client hears it: client saw OperationalError, rows in ledger: 1
+```
+
+To run that example you need a clone of this repository built with `npm run build`, Python 3 with psycopg 3, Node.js 22.18 or later and a disposable PostgreSQL server; the setup is in [its README](examples/python-psycopg/README.md). A Node test needs Node.js, the package, a PostgreSQL client such as pg, and the server; a complete one is under [Example](#example).
+
 ## Install
 
 ```sh

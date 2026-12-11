@@ -11,6 +11,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Changed
 - README: the Toxiproxy comparison now points at that section for tests that are not in Node.
+- README: a short section near the top, "What it shows you", with the two output lines of the psycopg example and what you need to try it.
 
 ## [0.1.2] - 2026-12-08
 
