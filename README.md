@@ -84,6 +84,8 @@ To run it from a clone of this repository, start a disposable server as shown un
 PGPORT=55483 npm run example
 ```
 
+That command also runs [examples/node-pg-retry](examples/node-pg-retry), which cuts a `pg` connection around `COMMIT` on a made-up ledger and shows what a retry on the resulting error does to the table, with and without a key per payment.
+
 Two things in it matter in every test:
 
 - **Register `t.after(() => proxy.close())` right after `createProxy`.** The proxy holds a listening socket. If a test fails before it closes the proxy, the test file never exits. Do not add `.catch()` to it: `close()` rejects when the proxy recorded an error, and that is how you find out. See [Errors](#errors).

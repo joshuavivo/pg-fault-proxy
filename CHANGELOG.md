@@ -8,8 +8,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `examples/python-psycopg`: a Python script (psycopg 3) and a small Node control script that cut one connection before `COMMIT` reaches the server, and again before the server's reply to `COMMIT` reaches the client. The client gets `OperationalError` in both cases; the table holds 0 rows in the first and 1 in the second. The example is in the repository, not in the npm package.
 - README: a section, "A client that is not written in Node", with the command and the output. It says that `onMessage` needs TLS off in the client, and that the message numbers are for the way psycopg sends that one transaction.
 - CI runs the Python example in the test job and checks both output lines.
+- `examples/node-pg-retry`: a `node:test` file that cuts a `pg` connection before `COMMIT` reaches the server, and again before the server's reply reaches the client. `pg` raises `Connection terminated unexpectedly` both times; the table holds 0 rows in the first case and 1 in the second. Two more tests retry once on that error: an insert with nothing to identify the payment leaves 2 rows, and an insert with a unique key made before the first attempt leaves 1. It is a test on a made-up ledger, and it is in the repository, not in the npm package.
 
 ### Changed
+- `npm run example` also runs test files one directory down (`examples/*/*.test.ts`), so the CI step that runs `npm run example` picks up the new example.
 - README: the Toxiproxy comparison now points at that section for tests that are not in Node.
 - README: a short section near the top, "What it shows you", with the two output lines of the psycopg example and what you need to try it.
 - README: how to run the Example in your own project: install `pg` too, and save the file as `.mts` (or set `"type": "module"`), because `npm init -y` in npm 11.16.0 writes `"type": "commonjs"` and the import then fails.
