@@ -38,22 +38,27 @@ async function ledgerRows(): Promise<number> {
   return Number((await direct('select count(*)::int as n from retry_example_ledger'))[0]?.n);
 }
 
-/** One transaction through the proxy. pg sends begin, the insert and commit as three Query messages. */
-async function inTransaction(proxyPort: number, insert: string): Promise<void> {
+/**
+ * One transaction through the proxy. pg sends begin, the insert and commit as three Query messages.
+ * Returns the number of rows the insert reported.
+ */
+async function inTransaction(proxyPort: number, insert: string): Promise<number> {
   const client = new pg.Client({ ...server, port: proxyPort });
   client.on('error', () => {});
   await client.connect();
   try {
     await client.query('begin');
-    await client.query(insert);
+    const { rowCount } = await client.query(insert);
+    if (rowCount === null) throw new Error('pg reported no row count for the insert');
     await client.query('commit');
+    return rowCount;
   } finally {
     await client.end().catch(() => {});
   }
 }
 
 /** Every call inserts a new row. */
-const payPlain = (proxyPort: number): Promise<void> =>
+const payPlain = (proxyPort: number): Promise<number> =>
   inTransaction(proxyPort, "insert into retry_example_ledger (account, amount_cents) values ('acct-example-001', 4900)");
 
 /**
@@ -61,7 +66,7 @@ const payPlain = (proxyPort: number): Promise<void> =>
  * The key is a UUID made in this file, which is the only reason it is safe to put it in the SQL text. Never build SQL
  * like this from input: use a parameter.
  */
-const payKeyed = (proxyPort: number, key: string): Promise<void> =>
+const payKeyed = (proxyPort: number, key: string): Promise<number> =>
   inTransaction(
     proxyPort,
     `insert into retry_example_ledger (payment_key, account, amount_cents) values ('${key}', 'acct-example-001', 4900) on conflict (payment_key) do nothing`,
@@ -82,16 +87,20 @@ function cutBefore(proxy: Proxy, direction: 'toServer' | 'toClient', name: strin
 
 /**
  * What code does when it reads an error as "it did not happen": try once more. Both attempts carry the same key.
- * Returns the message of the error the first attempt raised, or null if it raised nothing.
+ * Returns the message of the error the first attempt raised (null if it raised nothing) and the number of rows
+ * the retry's insert reported (null if there was no retry).
  */
-async function payWithOneRetry(pay: (proxyPort: number, key: string) => Promise<void>, proxyPort: number): Promise<string | null> {
+async function payWithOneRetry(
+  pay: (proxyPort: number, key: string) => Promise<number>,
+  proxyPort: number,
+): Promise<{ firstError: string | null; retryInserted: number | null }> {
   const key = `pay-${randomUUID()}`;
   try {
     await pay(proxyPort, key);
-    return null;
+    return { firstError: null, retryInserted: null };
   } catch (error) {
-    await pay(proxyPort, key);
-    return (error as Error).message;
+    const retryInserted = await pay(proxyPort, key);
+    return { firstError: (error as Error).message, retryInserted };
   }
 }
 
@@ -128,9 +137,11 @@ test('a retry on that error writes the payment twice', { skip }, async (t) => {
   await resetLedger();
 
   const fault = cutBefore(proxy, 'toClient', 'CommandComplete', 3);
-  assert.equal(await payWithOneRetry(payPlain, proxy.port), LOST, 'the first attempt raised the lost-connection error');
+  const { firstError, retryInserted } = await payWithOneRetry(payPlain, proxy.port);
   await fault.off();
 
+  assert.equal(firstError, LOST, 'the first attempt raised the lost-connection error');
+  assert.equal(retryInserted, 1, 'the retry inserted a row');
   assert.equal(await ledgerRows(), 2, 'one payment, two rows: this is the fault the test is here to show');
 });
 
@@ -142,14 +153,17 @@ test('with one key per payment, the same retry leaves one row', { skip }, async 
   await resetLedger();
 
   const fault = cutBefore(proxy, 'toClient', 'CommandComplete', 3);
-  assert.equal(await payWithOneRetry(payKeyed, proxy.port), LOST, 'the first attempt raised the lost-connection error');
+  const { firstError, retryInserted } = await payWithOneRetry(payKeyed, proxy.port);
   await fault.off();
 
+  assert.equal(firstError, LOST, 'the first attempt raised the lost-connection error');
+  // 0 means the insert hit the key: the row was already there, so the first attempt had committed.
+  assert.equal(retryInserted, 0, 'the retry found the key and inserted nothing');
   assert.equal(await ledgerRows(), 1);
 });
 
 /** Runs the call and returns the message of the error it must raise. */
-async function inTransactionError(call: () => Promise<void>): Promise<string> {
+async function inTransactionError(call: () => Promise<unknown>): Promise<string> {
   try {
     await call();
   } catch (error) {
