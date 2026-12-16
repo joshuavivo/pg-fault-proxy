@@ -43,7 +43,7 @@
     "prepare": "npm run build",
     "typecheck": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-timeout=30000 \"test/*.test.ts\"",
-    "example": "npm run build && node --test --test-timeout=30000 \"examples/*.test.ts\""
+    "example": "npm run build && node --test --test-timeout=30000 \"examples/*.test.ts\" \"examples/*/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

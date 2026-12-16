@@ -91,6 +91,8 @@ Two things in it matter in every test:
 
 A query without parameters sent by `pg` travels as one `Query` message, and one with parameters as `Parse`, `Bind`, `Execute`. A tagged query sent by postgres.js (``sql`...` ``) travels as `Parse`, `Bind`, `Execute`, with or without parameters. postgres.js prepares it by default, so when the same query runs again on the same connection there is no second `Parse`. `sql.unsafe()` without parameters and `.simple()` travel as `Query`. So does the `begin` that `sql.begin()` sends, and on postgres.js 4 its `commit`. Wait on the message your client actually sends, for example `stats.toServer.messages.Execute?.forwarded === 1`.
 
+`npm run example` also runs [examples/node-pg-retry](examples/node-pg-retry), which cuts a `pg` connection around `COMMIT` on a made-up ledger and shows what a retry on the resulting error does to the table, with and without a key per payment.
+
 ## A client that is not written in Node
 
 The proxy frames the PostgreSQL messages and does not look at which client sent them, so a client in another language connects to `proxy.port` as it would to a server over TCP. For `onMessage`, turn TLS off in the client (libpq clients default to `sslmode=prefer`, see [TLS](#tls)). Only the side that arms the fault has to be Node. [examples/python-psycopg](examples/python-psycopg) is the one case that was run: a Python script starts a small Node script, [control.mjs](examples/python-psycopg/control.mjs), which cuts the connection at a message named on its command line. psycopg 3 runs one transaction through the proxy, then the script asks the server directly what it holds. After the setup in the [example's README](examples/python-psycopg/README.md) (build, psycopg, a disposable server):
