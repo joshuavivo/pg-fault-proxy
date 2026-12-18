@@ -4,9 +4,14 @@ import pg from 'pg';
 import { createProxy } from 'pg-fault-proxy';
 
 test('the pool recovers after its connection is cut in the middle of a query', async (t) => {
-  const proxy = await createProxy({ target: { host: '127.0.0.1', port: Number(process.env.PGPORT) } });
+  const proxy = await createProxy({ target: { host: process.env.PGHOST ?? '127.0.0.1', port: Number(process.env.PGPORT) } });
   t.after(() => proxy.close());
-  const pool = new pg.Pool({ host: '127.0.0.1', port: proxy.port, user: 'postgres', database: 'postgres' });
+  const pool = new pg.Pool({
+    host: '127.0.0.1',
+    port: proxy.port,
+    user: process.env.PGUSER ?? 'postgres',
+    database: process.env.PGDATABASE ?? 'postgres',
+  });
   t.after(() => pool.end());
   pool.on('error', () => {});
 
