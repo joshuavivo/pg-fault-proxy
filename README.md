@@ -58,9 +58,14 @@ import pg from 'pg';
 import { createProxy } from 'pg-fault-proxy';
 
 test('the pool recovers after its connection is cut in the middle of a query', async (t) => {
-  const proxy = await createProxy({ target: { host: '127.0.0.1', port: Number(process.env.PGPORT) } });
+  const proxy = await createProxy({ target: { host: process.env.PGHOST ?? '127.0.0.1', port: Number(process.env.PGPORT) } });
   t.after(() => proxy.close());
-  const pool = new pg.Pool({ host: '127.0.0.1', port: proxy.port, user: 'postgres', database: 'postgres' });
+  const pool = new pg.Pool({
+    host: '127.0.0.1',
+    port: proxy.port,
+    user: process.env.PGUSER ?? 'postgres',
+    database: process.env.PGDATABASE ?? 'postgres',
+  });
   t.after(() => pool.end());
   pool.on('error', () => {});
 
@@ -271,7 +276,7 @@ pg_ctl -D .pgdata -o "-p 55483 -c listen_addresses=127.0.0.1 -c unix_socket_dire
 PGPORT=55483 npm test
 ```
 
-The integration tests cut connections and leave short queries running. They refuse to run with `PGPORT=5432` unless `ALLOW_PGPORT_5432=1` is set. That check looks at the port number only, so do not set `PGHOST` to a server you care about. `PGHOST`, `PGUSER` and `PGDATABASE` are honoured and default to `127.0.0.1`, `postgres` and `postgres`. One run opens a few dozen connections, so many runs at once against one server can hit its `max_connections`.
+The integration tests cut connections and leave short queries running. They refuse to run with `PGPORT=5432` unless `ALLOW_PGPORT_5432=1` is set. That check looks at the port number only, so do not set `PGHOST` to a server you care about. `PGHOST`, `PGUSER` and `PGDATABASE` are honoured, by the tests and by the examples they run, and default to `127.0.0.1`, `postgres` and `postgres`. One run opens a few dozen connections, so many runs at once against one server can hit its `max_connections`.
 
 The TLS tests run only when the server has `ssl = on`, and the test for a refused `SSLRequest` runs only when it has not. To cover both, run the suite once more with TLS on:
 

@@ -14,7 +14,12 @@ const raw = process.env.PGPORT;
 const skip = raw ? false : 'PGPORT is not set. Start a disposable PostgreSQL and set PGPORT.';
 const serverPort = Number(raw);
 if (serverPort === 5432) throw new Error('PGPORT is 5432, the default port. Use a disposable server on another port.');
-const server = { host: '127.0.0.1', port: serverPort, user: 'postgres', database: 'postgres' };
+const server = {
+  host: process.env.PGHOST ?? '127.0.0.1',
+  port: serverPort,
+  user: process.env.PGUSER ?? 'postgres',
+  database: process.env.PGDATABASE ?? 'postgres',
+};
 
 /** Ask the server directly, not through the proxy. */
 async function direct(sql: string): Promise<Record<string, unknown>[]> {
