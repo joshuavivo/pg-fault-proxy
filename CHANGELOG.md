@@ -11,6 +11,7 @@ All notable changes to this project are listed here. The format follows [Keep a 
 - `examples/node-pg-retry`: a `node:test` file that cuts a `pg` connection before `COMMIT` reaches the server, and again before the server's reply reaches the client. `pg` raises `Connection terminated unexpectedly` both times; the table holds 0 rows in the first case and 1 in the second. Two more tests retry once on that error: an insert with nothing to identify the payment leaves 2 rows, and an insert with a unique key made before the first attempt leaves 1. It is a test on a made-up ledger, and it is in the repository, not in the npm package.
 
 ### Changed
+- The two Node examples (`examples/drop-mid-query.test.ts`, which is also the README example, and `examples/node-pg-retry`) read `PGHOST`, `PGUSER` and `PGDATABASE`, with the same defaults as the integration tests. Before, they always connected as `postgres` to the `postgres` database on 127.0.0.1, so `npm test` failed its README-example test on a server with no `postgres` role even when `PGUSER` was set, although the README said these variables are honoured.
 - `npm run example` also runs test files one directory down (`examples/*/*.test.ts`), so the CI step that runs `npm run example` picks up the new example.
 - README: the Toxiproxy comparison now points at that section for tests that are not in Node.
 - README: a short section near the top, "What it shows you", with the two output lines of the psycopg example and what you need to try it.

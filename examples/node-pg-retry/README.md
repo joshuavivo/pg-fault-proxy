@@ -40,7 +40,7 @@ PGPORT=55483 npm run example
 
 The file imports `pg-fault-proxy` by name, which resolves inside this repository once it is built. To use it elsewhere, install `pg-fault-proxy` and `pg` next to it, and save the file as `.mts` (or set `"type": "module"` in `package.json`): in a project made with `npm init -y`, which sets `"type": "commonjs"`, the import fails.
 
-It drops and creates the table `retry_example_ledger` in the `postgres` database of the server on `PGPORT`, connects as user `postgres` to 127.0.0.1, and each test drops the table when it ends. It refuses port 5432. Without `PGPORT` its three tests are skipped.
+It drops and creates the table `retry_example_ledger` in the database of the server on `PGPORT`, and each test drops the table when it ends. `PGHOST`, `PGUSER` and `PGDATABASE` are honoured and default to `127.0.0.1`, `postgres` and `postgres`. It refuses port 5432, but that check looks at the port number only, so do not set `PGHOST` to a server you care about. Without `PGPORT` its three tests are skipped.
 
 What it does not show: that any particular application retries this way, or what another driver raises. The key in test 3 stops the second row. In this test, the retry reporting 0 inserted rows is how the caller learns that the first attempt committed; the plain insert in test 2 gives no such sign. Whether a duplicate matters, and where the key comes from, depend on the application.
 
