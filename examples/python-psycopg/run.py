@@ -77,5 +77,8 @@ try:
             rows = admin.execute(f"select count(*) from {TABLE} where entry = %s", (key,)).fetchone()[0]
         print(f"{label}: client saw {seen}, rows in ledger: {rows}")
 finally:
-    with psycopg.connect(dsn(SERVER_PORT), autocommit=True) as admin:
-        admin.execute(f"drop table if exists {TABLE}")
+    try:
+        with psycopg.connect(dsn(SERVER_PORT), autocommit=True) as admin:
+            admin.execute(f"drop table if exists {TABLE}")
+    except psycopg.Error as e:  # never let cleanup replace the error that got us here
+        print(f"could not drop {TABLE}: {e}", file=sys.stderr)
