@@ -54,7 +54,7 @@ export type MessageHandler = (message: ProxyMessage) => Action;
 
 export interface Fault {
   readonly active: boolean;
-  /** Turn the fault off. Anything it was holding back is forwarded. */
+  /** Turn the fault off. Bytes it was holding or had stalled are forwarded. Chunks that delay() already has waiting still wait out their time. */
   off(): Promise<void>;
 }
 
@@ -110,7 +110,7 @@ export interface Proxy {
   blackhole(): Fault;
   /** Destroy every open connection now. Returns how many. reset: true sends a TCP reset to the client. */
   drop(options?: { reset?: boolean }): number;
-  /** Delay every chunk by ms (at most 2147483647). Order is kept. */
+  /** Delay every chunk by ms (at most 2147483647). Order is kept. off() stops delaying new chunks; chunks already waiting still wait out their time. */
   delay(options: { ms: number; direction?: FaultDirection; scope?: Scope }): Fault;
   /** Forward this many bytes per connection and direction, then forward nothing more until off(). */
   stallAfter(options: { bytes: number; direction?: FaultDirection; scope?: Scope }): Fault;

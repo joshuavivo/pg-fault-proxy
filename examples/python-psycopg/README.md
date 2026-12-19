@@ -1,6 +1,6 @@
 # Cutting a psycopg connection around COMMIT
 
-`run.py` is a Python script that uses [psycopg](https://www.psycopg.org/) 3. For each of two cases it starts `control.mjs`, a small Node script that uses the public API of `pg-fault-proxy`. `control.mjs` puts a proxy in front of the server and closes the connection at one chosen message. `run.py` then runs one transaction (an insert into a `ledger` table) through the proxy, and afterwards asks the server directly how many rows the table holds.
+`run.py` is a Python script that uses [psycopg](https://www.psycopg.org/) 3. For each of two cases it starts `control.mjs`, a small Node script that uses the public API of `pg-fault-proxy`. `control.mjs` puts a proxy in front of the server and closes the connection at one chosen message. `run.py` then runs one transaction (an insert into a table that `run.py` creates, see below) through the proxy, and afterwards asks the server directly how many rows the table holds.
 
 | Case | Cut | Client | Rows |
 | --- | --- | --- | --- |
@@ -29,6 +29,6 @@ after the server committed, before the client hears it: client saw OperationalEr
 
 `control.mjs` imports `pg-fault-proxy` by name, which resolves inside this repository once it is built. To use the two files elsewhere, install the package next to `control.mjs`.
 
-`run.py` drops and creates the table `ledger` in the `postgres` database of the server it is given, and refuses port 5432. Its connection string names the host (127.0.0.1), the port, the user (`postgres`), the database and `sslmode=disable`, so `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and `PGSSLMODE` are not used. libpq still reads other `PG*` variables that are set, for example `PGHOSTADDR`, `PGPASSWORD` and `PGOPTIONS`, so unset them first.
+`run.py` drops and creates the table `pg_fault_proxy_example_ledger` in the database of the server it is given, and drops it again at the end, also when a case fails. The output lines say `ledger` as a label. It refuses port 5432. It reads `PGHOST`, `PGUSER` and `PGDATABASE` (defaults 127.0.0.1, `postgres`, `postgres`), the same as the Node examples, and `control.mjs` reads `PGHOST` for the proxy's target. The port is the argument, so `PGPORT` is not used. The connection string also sets `sslmode=disable`, so `PGSSLMODE` is not used. libpq still reads other `PG*` variables that are set, for example `PGHOSTADDR`, `PGPASSWORD` and `PGOPTIONS`, so unset them first. If the script is killed (not an exit through an error), the table stays behind.
 
 It was run six times on one machine with the same output each time. The versions: PostgreSQL 16.14, Node 26.3.0, Python 3.14.6, psycopg 3.3.10 (binary build, libpq 18.7), macOS. CI also runs it on Linux, on Node 22, 24 and 26 against a `postgres:16` container, with psycopg pinned to 3.3.10.
