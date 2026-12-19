@@ -4,6 +4,8 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-19
+
 ### Added
 - `examples/python-psycopg`: a Python script (psycopg 3) and a small Node control script that cut one connection before `COMMIT` reaches the server, and again before the server's reply to `COMMIT` reaches the client. The client gets `OperationalError` in both cases; the table holds 0 rows in the first and 1 in the second. The example is in the repository, not in the npm package.
 - README: a section, "A client that is not written in Node", with the command and the output. It says that `onMessage` needs TLS off in the client, and that the message numbers are for the way psycopg sends that one transaction.
@@ -54,6 +56,7 @@ First public version.
 - On Linux with a libuv older than 1.52 (Node 22.23.5 with libuv 1.51.0 in CI), a TCP reset that arrives together with data the proxy has not read yet is reported by Node as a normal end of stream. The held bytes are then delivered and the other side sees a normal close. In the same way, `drop({ reset: true })` shows the client `ECONNRESET` only if its runtime reports the reset.
 - A `CancelRequest` that is held or delayed and then let through is acted on by the server when it arrives, so it can cancel a later query on the connection it targets.
 
+[0.1.3]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.3
 [0.1.2]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.2
 [0.1.1]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.1
 [0.1.0]: https://github.com/joshuavivo/pg-fault-proxy/releases/tag/v0.1.0
