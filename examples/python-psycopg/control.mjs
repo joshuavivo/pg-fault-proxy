@@ -5,7 +5,7 @@
 import { createProxy } from 'pg-fault-proxy';
 
 const [serverPort, direction, name, nth] = process.argv.slice(2);
-const proxy = await createProxy({ target: { host: '127.0.0.1', port: Number(serverPort) } });
+const proxy = await createProxy({ target: { host: process.env.PGHOST || '127.0.0.1', port: Number(serverPort) } });
 
 let seen = 0;
 proxy.onMessage(direction, (m) => {
