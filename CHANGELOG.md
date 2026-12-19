@@ -4,6 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed
+- README: the Credits section now says where to reach the author for this kind of work.
+
 ## [0.1.3] - 2026-12-19
 
 ### Added

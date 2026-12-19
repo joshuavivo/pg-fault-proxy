@@ -305,6 +305,8 @@ See [SECURITY.md](SECURITY.md).
 
 Architected and directed by Joshua Vivo (Shadow Vivo LLC), built with AI assistance (Claude). The design and the judgment are mine.
 
+If you want your own system checked for this kind of failure, my Postgres and payments reliability review is described at https://shadowvivo.com/reliability-review/.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
