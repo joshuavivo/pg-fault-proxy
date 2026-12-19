@@ -114,7 +114,7 @@ jobs:
           cd "$RUNNER_TEMP/consumer"
           npm init -y
           npm pkg set type=module
-          npm install --ignore-scripts --save-dev --save-exact "$RUNNER_TEMP/pack/$TARBALL" typescript@7.0.2 "typescript-6-0@npm:typescript@6.0.3" "typescript-5-9@npm:typescript@5.9.3" "typescript-5-1@npm:typescript@5.1.6" @types/node@22.20.7
+          npm install --ignore-scripts --save-dev --save-exact "$RUNNER_TEMP/pack/$TARBALL" typescript@7.0.2 "typescript-6-0@npm:typescript@6.0.3" "typescript-5-9@npm:typescript@5.9.3" "typescript-5-1@npm:typescript@5.1.6" @types/node@22.20.8
           test -f node_modules/pg-fault-proxy/dist/index.js
           cat > check.mjs <<'EOF'
           import { createProxy } from 'pg-fault-proxy';
