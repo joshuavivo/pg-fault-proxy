@@ -33,6 +33,8 @@ The package on npm is already compiled, so the install runs no scripts and works
 npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.3/pg-fault-proxy-0.1.3.tgz
 ```
 
+Installing from that release URL with npm 11.16.0 prints a warning, `pg-fault-proxy@0.1.3 (prepare: npm run build)` under "install scripts not yet covered by allowScripts". The warning is about the `prepare` script in this package's `package.json`, which is there for the install straight from the repository below. npm does not run it for the tarball, because `dist/` is already compiled, and the install succeeds. `--ignore-scripts` hides the warning. The install from the npm registry printed no warning when I tried it.
+
 You can also install straight from the repository:
 
 ```sh
@@ -75,6 +77,15 @@ test('the pool recovers after its connection is cut in the middle of a query', a
   await assert.rejects(slow);
   assert.equal((await pool.query('select 1 as ok')).rows[0]?.ok, 1);
 });
+```
+
+You need a PostgreSQL server to point it at. If `initdb` and `pg_ctl` are on your `PATH`, this starts a disposable one on port 55483 (tested with PostgreSQL 16 on macOS), and the second command stops it again:
+
+```sh
+initdb -D .pgdata -U postgres -A trust
+pg_ctl -D .pgdata -o "-p 55483 -c listen_addresses=127.0.0.1 -c unix_socket_directories=''" -l .pgdata.log -w start
+# when you are done:
+pg_ctl -D .pgdata -m fast -w stop
 ```
 
 To run it in your own project, install `pg` next to this package (`npm install --save-dev pg-fault-proxy pg`) and save the file as `drop.test.mts`. Save it as `.mts` rather than `.ts` because a fresh `npm init -y` (npm 11.16.0) writes `"type": "commonjs"`, and Node then loads a `.ts` file as CommonJS and fails with `Cannot use import statement outside a module`. Setting `"type": "module"` in `package.json` fixes that too. With a disposable server listening on port 55483:
@@ -304,6 +315,8 @@ See [SECURITY.md](SECURITY.md).
 ## Credit
 
 Architected and directed by Joshua Vivo (Shadow Vivo LLC), built with AI assistance (Claude). The design and the judgment are mine.
+
+If you want your own system checked for this kind of failure, my Postgres and payments reliability review is described at https://shadowvivo.com/reliability-review/.
 
 ## License
 

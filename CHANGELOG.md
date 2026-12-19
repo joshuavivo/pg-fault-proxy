@@ -4,6 +4,10 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Changed
+- README: the Credits section now says where to reach the author for this kind of work.
+- README, Install: says what the warning from installing the release tarball with npm 11.16.0 means (the `prepare` script is listed, not run). README, Example: shows how to start a disposable PostgreSQL right after the first example.
+
 ## [0.1.3] - 2026-12-19
 
 ### Added
