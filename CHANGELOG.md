@@ -4,6 +4,9 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ## [Unreleased]
 
+### Added
+- The README opens with a recording of the psycopg example; the detail is folded below it.
+
 ### Changed
 - Tests: the "slow to accept" test failed on macOS 27.2.1, which resets connects to a full queue instead of leaving them waiting. The test now sees that and skips with the reason. The proxy is unchanged.
 - CI: a macOS job runs the test suite, without PostgreSQL.
