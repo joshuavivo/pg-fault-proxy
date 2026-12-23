@@ -1,7 +1,7 @@
 // A worker thread that listens with a tiny backlog and can be told to stop
 // accepting for a while. While it is blocked, the kernel's queue of finished
-// handshakes fills up and further connects to its port stay pending. That is
-// the only way to get a slow-to-accept target on loopback.
+// handshakes fills up and further connects to its port stay pending. (macOS 27.2.1 resets them
+// instead, and the test then skips itself.) That is the only way to get a slow-to-accept target on loopback.
 //
 // Messages in:  { block: Int32Array }  block this thread until the array's first element is set to 1
 // Messages out: { port }               once, when listening
