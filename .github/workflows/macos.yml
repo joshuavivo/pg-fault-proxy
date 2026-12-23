@@ -1,0 +1,26 @@
+# On its own because GitHub sometimes has no Mac free for 15 minutes and cancels the job.
+# In test.yml that turned the whole run red with every other job passing.
+name: macos
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:  # no PostgreSQL here: this covers the proxy's own socket behaviour
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: sw_vers
+      - run: npm ci
+      - run: npm test
