@@ -6,48 +6,26 @@
 [![node](https://img.shields.io/badge/node-%E2%89%A522.18-informational)](package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-informational)](LICENSE)
 
-Put a PostgreSQL connection into an exact bad state from inside a Node test. It is an in-process TCP proxy between any PostgreSQL client and a real server that can refuse, blackhole, cut, delay or stall, at a chosen protocol message, and tells you what crossed the wire.
+**When the database connection drops mid-save, your app gets an error. Was the payment saved or not?**
 
-It has no runtime dependencies and starts no extra process.
+This sits between your test and Postgres and breaks the connection at the exact moment you pick, so you can see what your code does.
 
-## What it shows you
+![The connection is cut just before the commit reaches the server: an error and 0 rows. Cut just after the commit: the same error, but 1 row.](https://raw.githubusercontent.com/joshuavivo/pg-fault-proxy/main/docs/demo.gif)
 
-A client library can report the same error whether or not the server committed. Here a Node script using this package cuts a psycopg 3 connection at one chosen message, and a direct query then shows what the server holds. This is the output of [examples/python-psycopg](examples/python-psycopg), which runs the same insert-and-commit twice and cuts the connection at a different message each time; psycopg raises `OperationalError` both times:
-
-```
-before the server gets COMMIT: client saw OperationalError, rows in ledger: 0
-after the server committed, before the client hears it: client saw OperationalError, rows in ledger: 1
-```
-
-To run that example you need a clone of this repository built with `npm run build`, Python 3 with psycopg 3, Node.js 22.18 or later and a disposable PostgreSQL server; the setup is in [its README](examples/python-psycopg/README.md). A Node test needs Node.js, the package, a PostgreSQL client such as pg, and the server; a complete one is under [Example](#example).
-
-## Install
+*Real output of the [psycopg example](examples/python-psycopg/), slowed down, with captions added.*
 
 ```sh
 npm install --save-dev pg-fault-proxy
 ```
 
-The package on npm is already compiled, so the install runs no scripts and works with `--ignore-scripts`. The npm package is the same file that is attached to the GitHub release, and the release notes give its SHA-256:
+No runtime dependencies. Node.js 22.18 or newer. Bring a disposable PostgreSQL server.
 
-```sh
-npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.3/pg-fault-proxy-0.1.3.tgz
-```
+- **Refuse, go silent, cut, delay or stall** a connection.
+- **Pick the moment:** before the commit, after it, or in the middle of a query.
+- **See what crossed:** it counts the Postgres messages each way, unless the connection is encrypted.
+- **Works with clients in other languages** over TCP; Python is the one tested. Cutting at a chosen message needs an unencrypted connection (TLS off).
 
-Installing from that release URL with npm 11.16.0 prints a warning, `pg-fault-proxy@0.1.3 (prepare: npm run build)` under "install scripts not yet covered by allowScripts". The warning is about the `prepare` script in this package's `package.json`, which is there for the install straight from the repository below. npm does not run it for the tarball, because `dist/` is already compiled, and the install succeeds. `--ignore-scripts` hides the warning. The install from the npm registry printed no warning when I tried it.
-
-You can also install straight from the repository:
-
-```sh
-npm install --save-dev github:joshuavivo/pg-fault-proxy
-```
-
-This compiles the package on your machine through the `prepare` script, so it takes longer, and it does not work where dependency scripts are blocked. With `npm install --ignore-scripts` the install succeeds and `dist/` is missing, and `bun add` (1.3.11) blocks the script by default.
-
-Requirements:
-
-- Node.js 22.18 or later. The package is ESM only.
-- TypeScript 5.1 or later, if you use the types.
-- A PostgreSQL server to point it at. The proxy does not start one. Use a disposable server.
+It is a test tool, not for production traffic. See [Limits](#limits).
 
 ## Example
 
@@ -79,6 +57,67 @@ test('the pool recovers after its connection is cut in the middle of a query', a
 });
 ```
 
+## More detail
+
+Click a line to open it.
+
+<details>
+<summary><a name="background"></a><b>Background</b></summary>
+
+Put a PostgreSQL connection into an exact bad state from inside a Node test. It is an in-process TCP proxy between any PostgreSQL client and a real server that can refuse, blackhole, cut, delay or stall, at a chosen protocol message, and tells you what crossed the wire.
+
+It has no runtime dependencies and starts no extra process.
+
+</details>
+
+<details>
+<summary><a name="what-it-shows-you"></a><b>What it shows you</b></summary>
+
+A client library can report the same error whether or not the server committed. Here a Node script using this package cuts a psycopg 3 connection at one chosen message, and a direct query then shows what the server holds. This is the output of [examples/python-psycopg](examples/python-psycopg), which runs the same insert-and-commit twice and cuts the connection at a different message each time; psycopg raises `OperationalError` both times:
+
+```
+before the server gets COMMIT: client saw OperationalError, rows in ledger: 0
+after the server committed, before the client hears it: client saw OperationalError, rows in ledger: 1
+```
+
+To run that example you need a clone of this repository built with `npm run build`, Python 3 with psycopg 3, Node.js 22.18 or later and a disposable PostgreSQL server; the setup is in [its README](examples/python-psycopg/README.md). A Node test needs Node.js, the package, a PostgreSQL client such as pg, and the server; a complete one is under [Example](#example).
+
+</details>
+
+<details>
+<summary><a name="install"></a><b>Install</b></summary>
+
+```sh
+npm install --save-dev pg-fault-proxy
+```
+
+The package on npm is already compiled, so the install runs no scripts and works with `--ignore-scripts`. The npm package is the same file that is attached to the GitHub release, and the release notes give its SHA-256:
+
+```sh
+npm install --save-dev https://github.com/joshuavivo/pg-fault-proxy/releases/download/v0.1.3/pg-fault-proxy-0.1.3.tgz
+```
+
+Installing from that release URL with npm 11.16.0 prints a warning, `pg-fault-proxy@0.1.3 (prepare: npm run build)` under "install scripts not yet covered by allowScripts". The warning is about the `prepare` script in this package's `package.json`, which is there for the install straight from the repository below. npm does not run it for the tarball, because `dist/` is already compiled, and the install succeeds. `--ignore-scripts` hides the warning. The install from the npm registry printed no warning when I tried it.
+
+You can also install straight from the repository:
+
+```sh
+npm install --save-dev github:joshuavivo/pg-fault-proxy
+```
+
+This compiles the package on your machine through the `prepare` script, so it takes longer, and it does not work where dependency scripts are blocked. With `npm install --ignore-scripts` the install succeeds and `dist/` is missing, and `bun add` (1.3.11) blocks the script by default.
+
+Requirements:
+
+- Node.js 22.18 or later. The package is ESM only.
+- TypeScript 5.1 or later, if you use the types.
+- A PostgreSQL server to point it at. The proxy does not start one. Use a disposable server.
+
+</details>
+
+<details>
+<summary><a name="running-the-example"></a><b>Running the example</b></summary>
+
 You need a PostgreSQL server to point it at. If `initdb` and `pg_ctl` are on your `PATH`, this starts a disposable one on port 55483 (tested with PostgreSQL 16 on macOS), and the second command stops it again:
 
 ```sh
@@ -109,7 +148,10 @@ A query without parameters sent by `pg` travels as one `Query` message, and one 
 
 `npm run example` also runs [examples/node-pg-retry](examples/node-pg-retry), which cuts a `pg` connection around `COMMIT` on a made-up ledger and shows what a retry on the resulting error does to the table, with and without a key per payment.
 
-## A client that is not written in Node
+</details>
+
+<details>
+<summary><a name="a-client-that-is-not-written-in-node"></a><b>A client that is not written in Node</b></summary>
 
 The proxy frames the PostgreSQL messages and does not look at which client sent them, so a client in another language connects to `proxy.port` as it would to a server over TCP. For `onMessage`, turn TLS off in the client (libpq clients default to `sslmode=prefer`, see [TLS](#tls)). Only the side that arms the fault has to be Node. [examples/python-psycopg](examples/python-psycopg) is the one case that was run: a Python script starts a small Node script, [control.mjs](examples/python-psycopg/control.mjs), which cuts the connection at a message named on its command line. psycopg 3 runs one transaction through the proxy, then the script asks the server directly what it holds. After the setup in the [example's README](examples/python-psycopg/README.md) (build, psycopg, a disposable server):
 
@@ -124,7 +166,10 @@ after the server committed, before the client hears it: client saw OperationalEr
 
 The client gets the same error in both cases. Only asking the server shows that in the second one the transaction committed. Six runs gave the same output. The cuts are chosen by message number, and the numbers are for the way psycopg sends this one transaction; the example's README has the versions and what changes the numbers. No other language or driver was run.
 
-## API
+</details>
+
+<details>
+<summary><a name="api"></a><b>API</b></summary>
 
 ```
 const proxy = await createProxy({ target: { host, port } })
@@ -242,7 +287,10 @@ A client may react to the destroyed connection by reconnecting. postgres.js 3.4 
 
 If the server refuses the `SSLRequest` and the client carries on without TLS, the connection stays framed and everything works.
 
-## When to use something else
+</details>
+
+<details>
+<summary><a name="when-to-use-something-else"></a><b>When to use something else</b></summary>
 
 - **[Toxiproxy](https://github.com/Shopify/toxiproxy)** is the established tool for this job, and with Testcontainers it is what most Node teams already reach for. It is a separate Go program driven over HTTP, with client libraries for many languages. It works for any TCP protocol and has faults this package does not, among others latency with jitter, bandwidth limits, slow close, slicing data into small pieces, closing after a byte limit, dropping chunks at random, and a probability on every fault. Two of its faults overlap with this package: `timeout` is close to `blackhole`, and `reset_peer` is close to `drop({ reset: true })`. Use it when your tests are not in Node and you do not want a Node process next to them (see [A client that is not written in Node](#a-client-that-is-not-written-in-node) for what that takes), when one proxy must serve several services or several test processes, or when you need those faults. It does not know PostgreSQL messages, so it cannot hold "the CancelRequest" or cut "after the first DataRow", and it needs a binary or a container next to your tests.
 - **[pg-server](https://www.npmjs.com/package/pg-server)** is a Node proxy that parses the protocol and lets a callback see, rewrite or reject each SQL query. Use it when you need to match on the SQL text. This package never looks at it.
@@ -252,7 +300,10 @@ If the server refuses the `SSLRequest` and the client carries on without TLS, th
 
 Use this package when the test is a Node test, or can start a small Node script, the fault is about a PostgreSQL connection, and you want to set it up and assert on it in a few lines in the same file.
 
-## Limits
+</details>
+
+<details>
+<summary><a name="limits"></a><b>Limits</b></summary>
 
 - **TLS and GSSAPI encryption are opaque.** See [TLS](#tls).
 - **Framing only.** The proxy reads the type byte and the length of each message and nothing else. A handler cannot match on SQL text, row contents or error codes.
@@ -267,7 +318,10 @@ Use this package when the test is a Node test, or can start a small Node script,
 - **Tested on macOS and on Linux CI.** Locally on macOS: PostgreSQL 16.14, Node 22.23.1 and Node 26.3.0. In CI on Linux (GitHub's ubuntu-latest): Node 22.23.5, 24.22.3 and 26.13.1 against a `postgres:16` service container, and a TLS job on Node 22.23.5 against the runner's own PostgreSQL (18.7 when this was written). A macOS job runs the tests that need no server. The two Linux jobs use the `pg` 8 version in `package-lock.json`, and run every postgres.js test twice: with postgres.js 4.2 and with postgres.js 3.4. Windows and PostgreSQL versions other than 16 and 18 have not been run. PostgreSQL 17 direct TLS and protocol 3.2 are handled by the framing code and covered by unit tests with hand-built bytes, not by a real server of that version.
 - **Not for production traffic.** It is a test tool. It has no connection limits and no access control.
 
-## Running the tests
+</details>
+
+<details>
+<summary><a name="running-the-tests"></a><b>Running the tests</b></summary>
 
 The unit tests need nothing:
 
@@ -304,13 +358,21 @@ Stop the server when you are done:
 pg_ctl -D .pgdata -m fast -w stop
 ```
 
-## Design
+</details>
+
+<details>
+<summary><a name="design"></a><b>Design</b></summary>
 
 [DESIGN.md](DESIGN.md) describes the framing state machine, the data path, and what was left out and why.
 
-## Security
+</details>
+
+<details>
+<summary><a name="security"></a><b>Security</b></summary>
 
 See [SECURITY.md](SECURITY.md).
+
+</details>
 
 ## Credit
 
