@@ -744,14 +744,16 @@ test('a target that is slow to accept: the proxy holds about 1 MB, and every byt
   worker.postMessage({ block: gate });
   await until(() => blocking, 'the target to stop accepting');
   let connected = 0;
+  let failed = 0;
   for (let i = 0; i < 16; i++) {
     const filler = net.connect({ host: '127.0.0.1', port: targetPort });
-    filler.on('error', () => {});
+    filler.on('error', () => (failed += 1));
     filler.once('connect', () => (connected += 1));
     fillers.push(filler);
   }
   await sleep(300);
   if (connected === fillers.length) return t.skip('this system completed every connect while the target was not accepting');
+  if (failed > 0) return t.skip('this system refuses connects to a full queue, so a target cannot be slow to accept here');
 
   const proxy = await createProxy({ target: { port: targetPort } });
   t.after(() => proxy.close());
