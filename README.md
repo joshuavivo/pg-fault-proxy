@@ -6,28 +6,30 @@
 [![node](https://img.shields.io/badge/node-%E2%89%A522.18-informational)](package.json)
 [![license: MIT](https://img.shields.io/badge/license-MIT-informational)](LICENSE)
 
-**When the database connection drops mid-save, your app gets an error. Was the payment saved or not?**
+**The database connection drops mid-save and your app gets an error. Was the payment saved or not?** This cuts the connection at the exact moment you pick, so a test can show you.
 
-This sits between your test and Postgres and breaks the connection at the exact moment you pick, so you can see what your code does.
+![The connection to the database is cut mid-payment. Cut just before the save: an error and 0 rows. Cut just after: the same error, but 1 row.](https://raw.githubusercontent.com/joshuavivo/pg-fault-proxy/main/docs/demo.gif)
 
-![The connection is cut just before the commit reaches the server: an error and 0 rows. Cut just after the commit: the same error, but 1 row.](https://raw.githubusercontent.com/joshuavivo/pg-fault-proxy/main/docs/demo.gif)
-
-*Real output of the [psycopg example](examples/python-psycopg/), slowed down, with captions added.*
+*Real output of the [psycopg example](examples/python-psycopg/), slowed down. Drawings and captions added.*
 
 ```sh
 npm install --save-dev pg-fault-proxy
 ```
 
-No runtime dependencies. Node.js 22.18 or newer. Bring a disposable PostgreSQL server.
-
 - **Refuse, go silent, cut, delay or stall** a connection.
 - **Pick the moment:** before the commit, after it, or in the middle of a query.
-- **See what crossed:** it counts the Postgres messages each way, unless the connection is encrypted.
-- **Works with clients in other languages** over TCP; Python is the one tested. Cutting at a chosen message needs an unencrypted connection (TLS off).
+- **See what crossed:** it counts the Postgres messages each way.
 
-It is a test tool, not for production traffic. See [Limits](#limits).
+A test tool, not for production traffic. Counting messages, and cutting at a chosen one, need an unencrypted connection. See [Limits](#limits).
 
-## Example
+No runtime dependencies. Node.js 22.18+. Bring a disposable PostgreSQL server.
+
+## More detail
+
+Click a line to open it.
+
+<details>
+<summary><a name="example"></a><b>Example</b></summary>
 
 A complete `node:test` file. It is [examples/drop-mid-query.test.ts](examples/drop-mid-query.test.ts).
 
@@ -57,9 +59,14 @@ test('the pool recovers after its connection is cut in the middle of a query', a
 });
 ```
 
-## More detail
+</details>
 
-Click a line to open it.
+<details>
+<summary><a name="other-languages"></a><b>Other languages</b></summary>
+
+It works with clients in other languages over TCP; Python is the one tested. Counting messages and cutting at a chosen one both need an unencrypted connection (TLS off).
+
+</details>
 
 <details>
 <summary><a name="background"></a><b>Background</b></summary>
